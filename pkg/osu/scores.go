@@ -1,6 +1,7 @@
 package osu
 
 import (
+	"fmt"
 	"time"
 )
 
@@ -34,7 +35,8 @@ type Score struct {
 	// OnlineScoreID is the score's ID on the server, 0 for a score that was
 	// not submitted.
 	OnlineScoreID int64 `json:"online_score_id"`
-	// Timestamp is when the score was set, in Windows ticks. Use Time.
+	// Timestamp is when the score was set, in .NET ticks (100 ns since
+	// 0001-01-01). Use Time.
 	Timestamp int64 `json:"timestamp"`
 	// TargetPracticeAccuracy is the total accuracy of all hits, only for a
 	// score with the Target Practice mod: divide it by the number of targets
@@ -98,32 +100,32 @@ func (s Score) Accuracy() float64 {
 const (
 	// ticksPerSecond is the number of Windows ticks (100 ns) in a second.
 	ticksPerSecond = 10_000_000
-	// dotNetEpochToUnix and fileTimeEpochToUnix are the ticks between the
-	// epoch of .NET's DateTime (0001-01-01) and of a Windows file time
-	// (1601-01-01), and the Unix epoch.
-	dotNetEpochToUnix   = 621_355_968_000_000_000
-	fileTimeEpochToUnix = 116_444_736_000_000_000
-	// dotNetFileTimeEpoch is 1601-01-01 in .NET ticks. A count below it, for a
-	// date after 1601, cannot be .NET ticks and is a file time.
-	dotNetFileTimeEpoch = dotNetEpochToUnix - fileTimeEpochToUnix
+	// dotNetEpochToUnix is the number of ticks between 0001-01-01, the epoch
+	// of .NET's DateTime, and the Unix epoch.
+	dotNetEpochToUnix = 621_355_968_000_000_000
+	// dotNetToFileTime is the number of ticks between 0001-01-01 and
+	// 1601-01-01, the epoch of a Windows file time.
+	dotNetToFileTime = 504_911_232_000_000_000
 )
 
-// Time returns when the score was set, in UTC. It is zero for a score without
-// a timestamp.
-//
-// The timestamp is documented as .NET ticks, counted from 0001-01-01. The names
-// of the replays in the game's Data/r folder carry a count from 1601-01-01
-// instead, a Windows file time. The two are of different orders of magnitude
-// for any date from 1601 to the year 3000, so both are accepted.
+// Time returns when the score was set, in UTC: Timestamp is .NET ticks, counted
+// from 0001-01-01. It is zero for a score without a timestamp.
 func (s Score) Time() time.Time {
-	ticks := s.Timestamp
-	if ticks <= 0 {
+	if s.Timestamp <= 0 {
 		return time.Time{}
 	}
-	if ticks >= dotNetFileTimeEpoch {
-		ticks -= dotNetEpochToUnix
-	} else {
-		ticks -= fileTimeEpochToUnix
-	}
+	ticks := s.Timestamp - dotNetEpochToUnix
 	return time.Unix(ticks/ticksPerSecond, ticks%ticksPerSecond*100).UTC()
+}
+
+// ReplayFileName returns the name the game gives the score's replay in its
+// Data/r folder: the beatmap's MD5 hash and the moment the score was set as a
+// Windows file time (ticks from 1601-01-01, not the Timestamp's 0001-01-01),
+// for example 00a21a0c4bd6042daaf53d882a5194e1-134376859882088005.osr. It is
+// empty for a score without a beatmap hash or a timestamp.
+func (s Score) ReplayFileName() string {
+	if s.BeatmapMD5 == "" || s.Timestamp <= dotNetToFileTime {
+		return ""
+	}
+	return fmt.Sprintf("%s-%d.osr", s.BeatmapMD5, s.Timestamp-dotNetToFileTime)
 }

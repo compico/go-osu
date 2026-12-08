@@ -53,32 +53,24 @@ func TestScoreAccuracyBelowTheRank(t *testing.T) {
 }
 
 func TestScoreTime(t *testing.T) {
-	want := time.Date(2026, 10, 28, 18, 33, 8, 208_800_000, time.UTC)
-
-	// The same moment as a Windows file time (the Data/r file name's number)
-	// and as .NET ticks.
-	const fileTime = 134376859882088005
-	if got := (Score{Timestamp: fileTime}).Time(); !got.Equal(want.Add(500)) {
-		t.Errorf("file time: got %v, want %v", got, want)
+	// The last score of the real scores.db this was checked on.
+	got := (Score{Timestamp: 639322424790169690}).Time()
+	want := time.Date(2026, 12, 7, 12, 14, 39, 16_969_000, time.UTC)
+	if !got.Equal(want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
-	if got := (Score{Timestamp: fileTime + dotNetFileTimeEpoch}).Time(); !got.Equal(want.Add(500)) {
-		t.Errorf(".NET ticks: got %v, want %v", got, want)
-	}
-	if got := (Score{Timestamp: fileTime}).Time(); got.Location() != time.UTC {
+	if got.Location() != time.UTC {
 		t.Errorf("location = %v, want UTC", got.Location())
 	}
 }
 
 func TestScoreTimeUnixEpoch(t *testing.T) {
 	if got := (Score{Timestamp: dotNetEpochToUnix}).Time(); !got.Equal(time.Unix(0, 0)) {
-		t.Errorf(".NET ticks of the Unix epoch: %v", got)
+		t.Errorf("the Unix epoch: %v", got)
 	}
-	if got := (Score{Timestamp: fileTimeEpochToUnix}).Time(); !got.Equal(time.Unix(0, 0)) {
-		t.Errorf("file time of the Unix epoch: %v", got)
-	}
-	// Before 1970, but after 1601: still .NET ticks.
-	if got := (Score{Timestamp: dotNetEpochToUnix - 10*ticksPerSecond}).Time(); !got.Equal(time.Unix(-10, 0)) {
-		t.Errorf(".NET ticks 10 s before the Unix epoch: %v", got)
+	// Before 1970: negative seconds, with the sub-second part kept.
+	if got := (Score{Timestamp: dotNetEpochToUnix - 10*ticksPerSecond - 5}).Time(); !got.Equal(time.Unix(-11, 999_999_500)) {
+		t.Errorf("10 s and 5 ticks before the Unix epoch: %v", got)
 	}
 }
 
@@ -88,5 +80,21 @@ func TestScoreTimeWithoutTimestamp(t *testing.T) {
 	}
 	if got := (Score{Timestamp: -5}).Time(); !got.IsZero() {
 		t.Errorf("negative: got %v, want the zero time", got)
+	}
+}
+
+// The name of a replay in Data/r, from a real score: the file
+// 00a21a0c4bd6042daaf53d882a5194e1-134376859882088005.osr has the score with
+// this timestamp in scores.db.
+func TestScoreReplayFileName(t *testing.T) {
+	s := Score{BeatmapMD5: "00a21a0c4bd6042daaf53d882a5194e1", Timestamp: 639288091882088005}
+	if got, want := s.ReplayFileName(), "00a21a0c4bd6042daaf53d882a5194e1-134376859882088005.osr"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := (Score{Timestamp: 639288091882088005}).ReplayFileName(); got != "" {
+		t.Errorf("no beatmap hash: %q, want empty", got)
+	}
+	if got := (Score{BeatmapMD5: "x"}).ReplayFileName(); got != "" {
+		t.Errorf("no timestamp: %q, want empty", got)
 	}
 }
