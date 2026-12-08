@@ -97,4 +97,8 @@ func TestScoreReplayFileName(t *testing.T) {
 	if got := (Score{BeatmapMD5: "x"}).ReplayFileName(); got != "" {
 		t.Errorf("no timestamp: %q, want empty", got)
 	}
+	// Before 1601 there is no file time.
+	if got := (Score{BeatmapMD5: "x", Timestamp: 1000}).ReplayFileName(); got != "" {
+		t.Errorf("a timestamp before 1601: %q, want empty", got)
+	}
 }
