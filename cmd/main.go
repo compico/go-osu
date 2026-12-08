@@ -11,6 +11,7 @@ import (
 
 	_ "github.com/compico/go-osu/cmd/commands/http"
 	_ "github.com/compico/go-osu/cmd/commands/outliers"
+	_ "github.com/compico/go-osu/cmd/commands/replaycheck"
 )
 
 var (
