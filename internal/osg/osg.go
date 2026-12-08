@@ -1,6 +1,10 @@
 // Package osg reads the .osg files that osu! stable keeps next to a replay
 // (Data/r/<beatmap md5>-<time>.osg, the same name as the .osr of the score).
 //
+// It is a tool for tests, not a feature: the file holds the result of the play
+// as the game counted it, so a simulation of a replay is checked against it. It
+// is internal on purpose, and is not part of the pkg module.
+//
 // The format is not documented; this is what was found by comparing a file
 // with its replay. The file is a header, a list of fixed size events (one for
 // each judgement of the play, in time order) and a short final record:
