@@ -1,0 +1,252 @@
+// Package sim replays a score on a beatmap: it matches the key presses and the
+// cursor of a replay to the hit objects and says how each of them was hit.
+//
+// It is osu!standard only, and so far it judges what a click decides: circles
+// and the heads of sliders. The path of a slider (ticks, repeats, the end) and
+// spinners are not simulated, so the counts of a result are not complete yet;
+// the hit errors are the part that can be compared with the game.
+//
+// Rules that were taken from the game and may differ in details (they are the
+// first thing to check when a result does not match):
+//   - the windows are 80-6*OD (300), 140-8*OD (100) and 200-10*OD (50) ms,
+//     scaled by the clock rate, with OD changed by EZ (x0.5) and HR (x1.4);
+//   - a click hits an object when the cursor, at the frame of the click, is
+//     within the radius 54.4-4.48*CS (CS changed by EZ and HR) of it;
+//   - a click is only for the first objects that are not judged: it can go to
+//     a later one only when the time of every earlier one has passed (note
+//     lock);
+//   - a click on an object in the miss window before the hit window (400 ms)
+//     is a miss for it;
+//   - the stack offset of the objects is not applied.
+package sim
+
+import (
+	"math"
+
+	"github.com/compico/go-osu/pkg/osu"
+	"github.com/compico/go-osu/pkg/osu/replay"
+)
+
+// Result is the judgement of a hit object.
+type Result int
+
+const (
+	Miss  Result = iota
+	Meh          // 50
+	Ok           // 100
+	Great        // 300
+)
+
+func (r Result) String() string {
+	return [...]string{"miss", "50", "100", "300"}[r]
+}
+
+// missWindow is how early a click on an object is a miss, in ms.
+const missWindow = 400
+
+// Hit is what happened to one circle or the head of one slider.
+type Hit struct {
+	// Index is the index of the object in the beatmap.
+	Index  int
+	Slider bool
+	Result Result
+	// Clicked is false when nothing was clicked for the object. A miss that
+	// has a click is one that came too early.
+	Clicked bool
+	// Time is the time of the click in ms of the map; Error is the click minus
+	// the time of the object, in ms of the game (the map time divided by the
+	// clock rate), as the game shows it. Both are zero without a click.
+	Time  int32
+	Error float64
+	// Distance of the cursor from the object, in osu! pixels.
+	Distance float64
+}
+
+// Judgement is the result of a simulation.
+type Judgement struct {
+	Hits []Hit
+	// Rate is the clock rate of the mods.
+	Rate float64
+	// Radius of the objects in osu! pixels, and the windows (in ms of the map).
+	Radius               float64
+	Window300, Window100 float64
+	Window50             float64
+}
+
+// Judge matches the frames of a replay to the objects of a map.
+func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
+	cs, od := bm.CircleSize, bm.OverallDifficulty
+	switch {
+	case mods&osu.HR != 0:
+		cs = math.Min(cs*1.3, 10)
+		od = math.Min(od*1.4, 10)
+	case mods&osu.EZ != 0:
+		cs *= 0.5
+		od *= 0.5
+	}
+	rate := 1.0
+	switch {
+	case mods&osu.DT != 0:
+		rate = 1.5
+	case mods&osu.HT != 0:
+		rate = 0.75
+	}
+
+	j := Judgement{
+		Rate:      rate,
+		Radius:    54.4 - 4.48*cs,
+		Window300: (80 - 6*od) * rate,
+		Window100: (140 - 8*od) * rate,
+		Window50:  (200 - 10*od) * rate,
+	}
+
+	type object struct {
+		index  int
+		slider bool
+		time   float64
+		x, y   float64
+	}
+	var pending []object
+	for i := range bm.HitObjects {
+		ho := &bm.HitObjects[i]
+		if ho.Type.IsHitSpinner() {
+			continue
+		}
+		y := ho.Pos.Y
+		if mods&osu.HR != 0 {
+			y = 384 - y
+		}
+		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X, y})
+	}
+
+	record := func(o object, res Result, clicked bool, f replay.Frame, dist float64) {
+		h := Hit{Index: o.index, Slider: o.slider, Result: res, Clicked: clicked, Distance: dist}
+		if clicked {
+			h.Time = f.Time
+			h.Error = (float64(f.Time) - o.time) / rate
+		}
+		j.Hits = append(j.Hits, h)
+	}
+
+	var prev replay.Keys
+	for _, f := range frames {
+		left := f.Keys&(replay.M1|replay.K1) != 0 && prev&(replay.M1|replay.K1) == 0
+		right := f.Keys&(replay.M2|replay.K2) != 0 && prev&(replay.M2|replay.K2) == 0
+		prev = f.Keys
+
+		clicks := 0
+		if left {
+			clicks++
+		}
+		if right {
+			clicks++
+		}
+		for ; clicks > 0; clicks-- {
+			t := float64(f.Time)
+
+			// An object whose window has passed is a miss.
+			for len(pending) > 0 && pending[0].time+j.Window50 < t {
+				record(pending[0], Miss, false, f, 0)
+				pending = pending[1:]
+			}
+
+			for k, o := range pending {
+				dt := t - o.time
+				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
+				if dt >= -j.Window50 && dt <= j.Window50 {
+					if dist > j.Radius {
+						if dt < 0 {
+							break // it is still to come, so it locks the rest
+						}
+						continue // its time has passed; the click may be for a later one
+					}
+					res := Meh
+					switch a := math.Abs(dt); {
+					case a <= j.Window300:
+						res = Great
+					case a <= j.Window100:
+						res = Ok
+					}
+					record(o, res, true, f, dist)
+					pending = append(pending[:k], pending[k+1:]...)
+					break
+				}
+				if dt < 0 {
+					// The first object that is still to come locks the rest.
+					if dt >= -missWindow*rate && dist <= j.Radius {
+						record(o, Miss, true, f, dist)
+						pending = append(pending[:k], pending[k+1:]...)
+					}
+					break
+				}
+				// Its time has passed, but this click is not for it.
+			}
+		}
+	}
+	for _, o := range pending {
+		record(o, Miss, false, replay.Frame{}, 0)
+	}
+	sortHits(j.Hits)
+	return j
+}
+
+func sortHits(h []Hit) {
+	// Insertion sort by object index: the hits come almost in order.
+	for i := 1; i < len(h); i++ {
+		for k := i; k > 0 && h[k].Index < h[k-1].Index; k-- {
+			h[k], h[k-1] = h[k-1], h[k]
+		}
+	}
+}
+
+// Stats are the numbers of a Judgement that the game shows on the result screen.
+type Stats struct {
+	// Counts of the results of circles and of the heads of sliders together.
+	Great, Ok, Meh, Miss int
+	// Hit errors, in ms of the game, of every clicked hit that was not a miss.
+	Errors             int
+	MinError, MaxError float64
+	MeanError          float64
+	// UnstableRate is ten times the standard deviation of the errors.
+	UnstableRate float64
+}
+
+// Stats counts the hits. When circlesOnly is set, the heads of sliders are
+// left out.
+func (j Judgement) Stats(circlesOnly bool) Stats {
+	var s Stats
+	var sum, sumSq float64
+	for _, h := range j.Hits {
+		if circlesOnly && h.Slider {
+			continue
+		}
+		switch h.Result {
+		case Great:
+			s.Great++
+		case Ok:
+			s.Ok++
+		case Meh:
+			s.Meh++
+		default:
+			s.Miss++
+		}
+		if h.Result == Miss {
+			continue
+		}
+		if s.Errors == 0 || h.Error < s.MinError {
+			s.MinError = h.Error
+		}
+		if s.Errors == 0 || h.Error > s.MaxError {
+			s.MaxError = h.Error
+		}
+		s.Errors++
+		sum += h.Error
+		sumSq += h.Error * h.Error
+	}
+	if s.Errors > 0 {
+		n := float64(s.Errors)
+		s.MeanError = sum / n
+		s.UnstableRate = 10 * math.Sqrt(math.Max(0, sumSq/n-s.MeanError*s.MeanError))
+	}
+	return s
+}
