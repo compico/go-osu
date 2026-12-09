@@ -15,6 +15,7 @@
 //   - a click is only for the first objects that are not judged: it can go to
 //     a later one only when the time of every earlier one has passed (note
 //     lock);
+//   - hitting an object makes the earlier ones that are not hit a miss at once;
 //   - a click on an object in the miss window before the hit window (400 ms)
 //     is a miss for it;
 //   - the stack offset of the objects is not applied.
@@ -167,8 +168,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 					case a <= j.Window100:
 						res = Ok
 					}
+					// Hitting an object misses the ones before it that were not hit.
+					for _, earlier := range pending[:k] {
+						record(earlier, Miss, false, f, 0)
+					}
 					record(o, res, true, f, dist)
-					pending = append(pending[:k], pending[k+1:]...)
+					pending = pending[k+1:]
 					break
 				}
 				if dt < 0 {
@@ -207,6 +212,9 @@ type Stats struct {
 	Errors             int
 	MinError, MaxError float64
 	MeanError          float64
+	// MeanEarly and MeanLate are the means of the negative and of the
+	// positive errors: what the result screen of the game shows as "error".
+	MeanEarly, MeanLate float64
 	// UnstableRate is ten times the standard deviation of the errors.
 	UnstableRate float64
 }
@@ -215,7 +223,8 @@ type Stats struct {
 // left out.
 func (j Judgement) Stats(circlesOnly bool) Stats {
 	var s Stats
-	var sum, sumSq float64
+	var sum, sumSq, early, late float64
+	var nEarly, nLate int
 	for _, h := range j.Hits {
 		if circlesOnly && h.Slider {
 			continue
@@ -240,8 +249,22 @@ func (j Judgement) Stats(circlesOnly bool) Stats {
 			s.MaxError = h.Error
 		}
 		s.Errors++
+		switch {
+		case h.Error < 0:
+			early += h.Error
+			nEarly++
+		case h.Error > 0:
+			late += h.Error
+			nLate++
+		}
 		sum += h.Error
 		sumSq += h.Error * h.Error
+	}
+	if nEarly > 0 {
+		s.MeanEarly = early / float64(nEarly)
+	}
+	if nLate > 0 {
+		s.MeanLate = late / float64(nLate)
 	}
 	if s.Errors > 0 {
 		n := float64(s.Errors)

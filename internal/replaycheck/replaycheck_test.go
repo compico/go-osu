@@ -38,7 +38,7 @@ func TestReport(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"the md5 matches", "1 circles, 1 sliders, 1 spinners",
-		"circles and heads", "300 1, 100 1, 50 0, miss 0", "error 10.00 .. 90.00 ms",
+		"circles and heads", "300 1, 100 1, 50 0, miss 0", "early 0.00 / late 50.00", "min 10.00, max 90.00",
 		"circles only", "300 1, 100 0, 50 0, miss 0",
 	} {
 		if !strings.Contains(out, want) {

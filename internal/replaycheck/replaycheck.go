@@ -90,8 +90,8 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 		only bool
 	}{{"circles and heads", false}, {"circles only", true}} {
 		s := j.Stats(c.only)
-		fmt.Fprintf(w, "  %-18s 300 %d, 100 %d, 50 %d, miss %d | error %.2f .. %.2f ms, mean %.2f, UR %.2f\n",
-			c.name, s.Great, s.Ok, s.Meh, s.Miss, s.MinError, s.MaxError, s.MeanError, s.UnstableRate)
+		fmt.Fprintf(w, "  %-18s 300 %d, 100 %d, 50 %d, miss %d | UR %.2f, mean error early %.2f / late %.2f (min %.2f, max %.2f, mean %.2f) ms\n",
+			c.name, s.Great, s.Ok, s.Meh, s.Miss, s.UnstableRate, s.MeanEarly, s.MeanLate, s.MinError, s.MaxError, s.MeanError)
 	}
 
 	if game != nil {
