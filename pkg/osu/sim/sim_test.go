@@ -195,3 +195,26 @@ func TestResultString(t *testing.T) {
 		t.Fatal("string")
 	}
 }
+
+// 1-2: the second is hit first, well timed, after the first one's time has
+// passed. The first is a miss at once, a later click on it does not hit it.
+func TestHittingALaterObjectMissesTheEarlier(t *testing.T) {
+	m := newMap(circle(1000, 100, 100), circle(1050, 300, 300))
+	frames := cat(click(1040, 300, 300), click(1060, 100, 100))
+	j := Judge(m, 0, frames)
+	if j.Hits[0].Result != Miss || j.Hits[0].Clicked {
+		t.Fatalf("first: %+v", j.Hits[0])
+	}
+	if j.Hits[1].Result != Great || j.Hits[1].Time != 1040 {
+		t.Fatalf("second: %+v", j.Hits[1])
+	}
+	// Three in a row: hitting the third misses both before it.
+	m = newMap(circle(1000, 100, 100), circle(1030, 200, 200), circle(1060, 300, 300))
+	j = Judge(m, 0, click(1060, 300, 300))
+	if j.Hits[0].Result != Miss || j.Hits[1].Result != Miss || j.Hits[2].Result != Great {
+		t.Fatalf("%+v", j.Hits)
+	}
+	if len(j.Hits) != 3 {
+		t.Fatalf("every object is judged once: %+v", j.Hits)
+	}
+}
