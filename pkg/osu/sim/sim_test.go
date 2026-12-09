@@ -178,6 +178,9 @@ func TestStats(t *testing.T) {
 	if s.Great != 3 || s.Miss != 1 || s.Errors != 3 || s.MinError != -10 || s.MaxError != 20 {
 		t.Fatalf("%+v", s)
 	}
+	if s.MeanEarly != -10 || s.MeanLate != 20 {
+		t.Fatalf("early %v late %v", s.MeanEarly, s.MeanLate)
+	}
 	if math.Abs(s.MeanError-(-10+20-10)/3.0) > 1e-9 {
 		t.Fatalf("mean %v", s.MeanError)
 	}
