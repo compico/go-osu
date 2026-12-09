@@ -15,6 +15,7 @@
 //   - a click is only for the first objects that are not judged: it can go to
 //     a later one only when the time of every earlier one has passed (note
 //     lock);
+//   - hitting an object makes the earlier ones that are not hit a miss at once;
 //   - a click on an object in the miss window before the hit window (400 ms)
 //     is a miss for it;
 //   - the stack offset of the objects is not applied.
@@ -167,8 +168,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 					case a <= j.Window100:
 						res = Ok
 					}
+					// Hitting an object misses the ones before it that were not hit.
+					for _, earlier := range pending[:k] {
+						record(earlier, Miss, false, f, 0)
+					}
 					record(o, res, true, f, dist)
-					pending = append(pending[:k], pending[k+1:]...)
+					pending = pending[k+1:]
 					break
 				}
 				if dt < 0 {
