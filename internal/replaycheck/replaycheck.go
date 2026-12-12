@@ -28,31 +28,84 @@ type Options struct {
 	Verbose bool   // list every hit
 }
 
-// Run prints the report.
-func Run(o Options, w io.Writer) error {
-	var rp replay.Replay
-	if err := replay.Unmarshal(o.Replay, &rp); err != nil {
-		return fmt.Errorf("replay: %w", err)
+// load reads the inputs of Run.
+func load(o Options) (rp *replay.Replay, bm *osu.Beatmap, raw []byte, game *osg.File, err error) {
+	rp = new(replay.Replay)
+	if err := replay.Unmarshal(o.Replay, rp); err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("replay: %w", err)
 	}
 	if rp.Mode != osu.ModeOsu {
-		return fmt.Errorf("replay: only osu!standard is supported, the mode is %d", rp.Mode)
+		return nil, nil, nil, nil, fmt.Errorf("replay: only osu!standard is supported, the mode is %d", rp.Mode)
 	}
-	raw, err := os.ReadFile(o.Map)
-	if err != nil {
-		return fmt.Errorf("map: %w", err)
+	if raw, err = os.ReadFile(o.Map); err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("map: %w", err)
 	}
-	var bm osu.Beatmap
-	if err := beatmap.Unmarshal(raw, &bm); err != nil {
-		return fmt.Errorf("map: %w", err)
+	bm = new(osu.Beatmap)
+	if err := beatmap.Unmarshal(raw, bm); err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("map: %w", err)
 	}
-	var game *osg.File
 	if o.OSG != "" {
 		game = new(osg.File)
 		if err := osg.Unmarshal(o.OSG, game); err != nil {
-			return fmt.Errorf("osg: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("osg: %w", err)
 		}
 	}
-	return report(w, &rp, &bm, md5hex(raw), game, o.Verbose)
+	return rp, bm, raw, game, nil
+}
+
+// Run prints the report.
+func Run(o Options, w io.Writer) error {
+	rp, bm, raw, game, err := load(o)
+	if err != nil {
+		return err
+	}
+	return report(w, rp, bm, md5hex(raw), game, o.Verbose)
+}
+
+// Verdict is the result of Check.
+type Verdict struct {
+	// Skipped is why the replay cannot be checked yet; empty when it was.
+	Skipped string
+	// Diffs are the differences between the simulation and the game; empty
+	// when they agree.
+	Diffs []string
+}
+
+// Check simulates the replay and compares the result with what the game wrote
+// into the .osr: the counts of 300, 100, 50 and misses and the max combo.
+func Check(o Options) (Verdict, error) {
+	rp, bm, raw, _, err := load(o)
+	if err != nil {
+		return Verdict{}, err
+	}
+	if got := md5hex(raw); got != rp.BeatmapMD5 {
+		return Verdict{Skipped: "the beatmap is another version (md5 differs)"}, nil
+	}
+	for _, ho := range bm.HitObjects {
+		if ho.Type.IsHitSpinner() {
+			return Verdict{Skipped: "the map has spinners, they are not simulated yet"}, nil
+		}
+	}
+	return Verdict{Diffs: diffs(sim.Judge(bm, rp.Mods, rp.Frames).Counts(), rp)}, nil
+}
+
+func diffs(c sim.Counts, rp *replay.Replay) []string {
+	var out []string
+	for _, f := range []struct {
+		name      string
+		got, want int
+	}{
+		{"300", c.Great, int(rp.Count300)},
+		{"100", c.Ok, int(rp.Count100)},
+		{"50", c.Meh, int(rp.Count50)},
+		{"miss", c.Miss, int(rp.CountMiss)},
+		{"max combo", c.MaxCombo, int(rp.MaxCombo)},
+	} {
+		if f.got != f.want {
+			out = append(out, fmt.Sprintf("%s: simulation %d, game %d", f.name, f.got, f.want))
+		}
+	}
+	return out
 }
 
 func md5hex(b []byte) string {

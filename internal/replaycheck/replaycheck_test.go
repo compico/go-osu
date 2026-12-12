@@ -105,3 +105,18 @@ func TestMatchEvents(t *testing.T) {
 		t.Fatalf("%d %+v %v", m, so, go_)
 	}
 }
+
+func TestDiffs(t *testing.T) {
+	var rp replay.Replay
+	rp.Count300, rp.Count100, rp.Count50, rp.CountMiss, rp.MaxCombo = 10, 2, 1, 3, 7
+	same := sim.Counts{Great: 10, Ok: 2, Meh: 1, Miss: 3, MaxCombo: 7}
+	if d := diffs(same, &rp); len(d) != 0 {
+		t.Fatal(d)
+	}
+	bad := same
+	bad.Great, bad.Ok, bad.MaxCombo = 9, 3, 8
+	d := diffs(bad, &rp)
+	if len(d) != 3 || d[0] != "300: simulation 9, game 10" || d[1] != "100: simulation 3, game 2" || d[2] != "max combo: simulation 8, game 7" {
+		t.Fatal(d)
+	}
+}

@@ -2,8 +2,11 @@
 // its beatmap and prints the result next to what the game wrote down, to see
 // where they differ.
 //
-// Without flags it takes a random replay of the Data/r folder of the game that
-// has an .osg next to it and a beatmap in the library.
+// Without flags it goes through all replays of the Data/r folder of the game
+// that are osu!standard plays with an .osg next to them and a beatmap in the
+// library, until the simulation differs from the game on one of them: that one
+// is reported in full and the command fails. When there is no difference, it
+// succeeds.
 package replaycheck
 
 import (
@@ -12,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 
@@ -27,7 +29,7 @@ import (
 
 func init() {
 	flags := append(appcfg.Flags(),
-		&cli.StringFlag{Name: "replay", Usage: "check this .osr instead of a random one (its .osg and beatmap are found next to it and in the library)"},
+		&cli.StringFlag{Name: "replay", Usage: "check only this .osr and print the full report (its .osg and beatmap are found next to it and in the library)"},
 		&cli.StringFlag{Name: "map", Usage: "path to the .osu file, when it is not the one of the library"},
 		&cli.StringFlag{Name: "osg", Usage: "path to the .osg file, when it is not next to the replay"},
 		&cli.StringFlag{Name: "osu", Usage: "the osu! folder (default: from the config, or detected)"},
@@ -37,7 +39,7 @@ func init() {
 
 	commands.Append(&cli.Command{
 		Name:  "replay-check",
-		Usage: "simulate a replay (a random one by default) on its beatmap and compare it with the .osr and the .osg of the game",
+		Usage: "simulate the replays of the game (all of Data/r by default, up to the first difference) and compare them with the .osr and the .osg",
 		Flags: flags,
 		Action: func(ctx context.Context, c *cli.Command) error {
 			return run(ctx, c)
@@ -90,7 +92,12 @@ func run(ctx context.Context, c *cli.Command) error {
 
 	dataR := filepath.Join(game, "Data", "r")
 	var opts replaycheck.Options
-	if r := c.String("replay"); r != "" {
+	if r := c.String("replay"); r == "" {
+		if c.String("map") != "" || c.String("osg") != "" {
+			return errors.New("replay-check: --map and --osg need --replay")
+		}
+		return checkAll(dataR, lookup, c.Bool("verbose"))
+	} else {
 		opts.Replay = r
 		base := r[:len(r)-len(filepath.Ext(r))]
 		opts.OSG = base + ".osg"
@@ -102,8 +109,6 @@ func run(ctx context.Context, c *cli.Command) error {
 		} else if ok {
 			opts.Map = m
 		}
-	} else if opts, err = replaycheck.Pick(dataR, lookup, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))); err != nil {
-		return fmt.Errorf("replay-check: %w", err)
 	}
 	if p := c.String("map"); p != "" {
 		opts.Map = p
@@ -116,10 +121,52 @@ func run(ctx context.Context, c *cli.Command) error {
 	}
 	opts.Verbose = c.Bool("verbose")
 
+	printHeader(opts)
+	return replaycheck.Run(opts, os.Stdout)
+}
+
+func printHeader(opts replaycheck.Options) {
 	fmt.Printf("replay %s\nmap    %s\n", opts.Replay, opts.Map)
 	if opts.OSG != "" {
 		fmt.Printf("osg    %s\n", opts.OSG)
 	}
 	fmt.Println()
-	return replaycheck.Run(opts, os.Stdout)
+}
+
+// checkAll checks every replay of dataR and stops at the first difference.
+func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
+	list, left, err := replaycheck.Candidates(dataR, lookup)
+	if err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	var ok, spinners int
+	for i, o := range list {
+		v, err := replaycheck.Check(o)
+		if err != nil {
+			return fmt.Errorf("replay-check: %s: %w", filepath.Base(o.Replay), err)
+		}
+		switch {
+		case v.Skipped != "":
+			spinners++
+			fmt.Printf("[%d/%d] skip %s: %s\n", i+1, len(list), filepath.Base(o.Replay), v.Skipped)
+		case len(v.Diffs) == 0:
+			ok++
+			fmt.Printf("[%d/%d] ok   %s\n", i+1, len(list), filepath.Base(o.Replay))
+		default:
+			fmt.Printf("[%d/%d] DIFF %s\n", i+1, len(list), filepath.Base(o.Replay))
+			for _, d := range v.Diffs {
+				fmt.Println("  " + d)
+			}
+			fmt.Println()
+			o.Verbose = verbose
+			printHeader(o)
+			if err := replaycheck.Run(o, os.Stdout); err != nil {
+				return err
+			}
+			return fmt.Errorf("replay-check: the simulation differs from the game on %s (%d replays were fine before it)", filepath.Base(o.Replay), ok)
+		}
+	}
+	fmt.Printf("\nchecked %d replays: %d match the game, %d skipped; %d more replays of Data/r are not checkable (no .osg, no beatmap in the library, or not osu!standard)\n",
+		len(list), ok, spinners, left)
+	return nil
 }

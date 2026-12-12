@@ -3,9 +3,9 @@ package replaycheck
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/compico/go-osu/pkg/osu"
@@ -16,49 +16,49 @@ import (
 // beatmap is not in the library.
 type Lookup func(md5 string) (path string, ok bool, err error)
 
-// Pick chooses a random replay from the Data/r folder that can be checked: it
-// has an .osu file (found by lookup) and an .osg next to it, and is a
-// osu!standard play. Replays are tried in a random order, so every call is
-// likely to give another one.
-func Pick(dataR string, lookup Lookup, rng *rand.Rand) (Options, error) {
+// Candidates lists the replays of the Data/r folder that can be checked: each
+// has an .osu file (found by lookup), an .osg next to it, and is an
+// osu!standard play. They are sorted by name, so the order is the same on every
+// run. Skipped counts the replays that were left out.
+func Candidates(dataR string, lookup Lookup) (list []Options, skipped int, err error) {
 	files, err := filepath.Glob(filepath.Join(dataR, "*.osr"))
 	if err != nil {
-		return Options{}, err
+		return nil, 0, err
 	}
-	rng.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
+	sort.Strings(files)
 
-	var withOSG int
 	for _, f := range files {
 		base := strings.TrimSuffix(f, filepath.Ext(f))
 		osgPath := base + ".osg"
 		if _, err := os.Stat(osgPath); err != nil {
+			skipped++
 			continue
 		}
-		withOSG++
-
 		// The name is <beatmap md5>-<time>.osr.
-		md5, _, found := strings.Cut(filepath.Base(base), "-")
-		if !found {
-			continue
-		}
-		mapPath, ok, err := lookup(md5)
+		mapPath, ok, err := lookup(MD5OfName(f))
 		if err != nil {
-			return Options{}, err
+			return nil, 0, err
 		}
 		if !ok {
+			skipped++
 			continue
 		}
 		if _, err := os.Stat(mapPath); err != nil {
+			skipped++
 			continue
 		}
 		var rp replay.Replay
 		if replay.Unmarshal(f, &rp) != nil || rp.Mode != osu.ModeOsu {
+			skipped++
 			continue
 		}
-		return Options{Replay: f, Map: mapPath, OSG: osgPath}, nil
+		list = append(list, Options{Replay: f, Map: mapPath, OSG: osgPath})
 	}
-	return Options{}, fmt.Errorf("no replay in %s can be checked (%d replays, %d with an .osg, none of them with a beatmap in the library): %w",
-		dataR, len(files), withOSG, errNone)
+	if len(list) == 0 {
+		return nil, skipped, fmt.Errorf("no replay in %s can be checked (%d replays skipped: no .osg, no beatmap in the library or not osu!standard): %w",
+			dataR, skipped, errNone)
+	}
+	return list, skipped, nil
 }
 
 // MD5OfName is the beatmap md5 in the name of a replay file of the game

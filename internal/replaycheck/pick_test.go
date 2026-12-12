@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +16,7 @@ func touch(t *testing.T, p string, data []byte) {
 	}
 }
 
-func TestPick(t *testing.T) {
+func TestCandidates(t *testing.T) {
 	dir := t.TempDir()
 	// Only "good" has everything. "noosg" has no .osg, "nomap" is not in the
 	// library, "nofile" is in the library but its .osu is gone.
@@ -44,30 +43,35 @@ func TestPick(t *testing.T) {
 		}
 		return "", false, nil
 	}
-	for seed := uint64(0); seed < 10; seed++ {
-		o, err := Pick(dir, lookup, rand.New(rand.NewPCG(seed, 1)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if filepath.Base(o.Replay) != "good-1.osr" || o.Map != mapFile || filepath.Base(o.OSG) != "good-1.osg" {
-			t.Fatalf("%+v", o)
-		}
+	// A second good one: both are listed, sorted by name.
+	touch(t, filepath.Join(dir, "good-2.osr"), std)
+	touch(t, filepath.Join(dir, "good-2.osg"), []byte{0})
+	list, skipped, err := Candidates(dir, lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || filepath.Base(list[0].Replay) != "good-1.osr" || filepath.Base(list[1].Replay) != "good-2.osr" ||
+		list[0].Map != mapFile || filepath.Base(list[0].OSG) != "good-1.osg" {
+		t.Fatalf("%+v", list)
+	}
+	if skipped != 4 { // noosg, nomap, nofile, mania
+		t.Fatalf("skipped %d", skipped)
 	}
 }
 
-func TestPickNothing(t *testing.T) {
-	_, err := Pick(t.TempDir(), func(string) (string, bool, error) { return "", false, nil }, rand.New(rand.NewPCG(1, 1)))
+func TestCandidatesNothing(t *testing.T) {
+	_, _, err := Candidates(t.TempDir(), func(string) (string, bool, error) { return "", false, nil })
 	if !errors.Is(err, errNone) {
 		t.Fatal(err)
 	}
 }
 
-func TestPickLookupError(t *testing.T) {
+func TestCandidatesLookupError(t *testing.T) {
 	dir := t.TempDir()
 	touch(t, filepath.Join(dir, "a-1.osr"), []byte{0})
 	touch(t, filepath.Join(dir, "a-1.osg"), []byte{0})
 	boom := errors.New("boom")
-	if _, err := Pick(dir, func(string) (string, bool, error) { return "", false, boom }, rand.New(rand.NewPCG(1, 1))); !errors.Is(err, boom) {
+	if _, _, err := Candidates(dir, func(string) (string, bool, error) { return "", false, boom }); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }
