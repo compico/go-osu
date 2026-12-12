@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"text/tabwriter"
@@ -94,6 +95,15 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 			c.name, s.Great, s.Ok, s.Meh, s.Miss, s.UnstableRate, s.MeanEarly, s.MeanLate, s.MinError, s.MaxError, s.MeanError)
 	}
 
+	counts := j.Counts()
+	fmt.Fprintf(w, "\nresult of the objects (circles and sliders by their parts; spinners are not simulated):\n")
+	fmt.Fprintf(w, "  simulation  300 %d, 100 %d, 50 %d, miss %d, max combo %d\n", counts.Great, counts.Ok, counts.Meh, counts.Miss, counts.MaxCombo)
+	fmt.Fprintf(w, "  game        300 %d, 100 %d, 50 %d, miss %d, max combo %d", rp.Count300, rp.Count100, rp.Count50, rp.CountMiss, rp.MaxCombo)
+	if spinners > 0 {
+		fmt.Fprintf(w, " (with %d spinners)", spinners)
+	}
+	fmt.Fprintln(w)
+
 	if game != nil {
 		last := game.Events[len(game.Events)-1]
 		fmt.Fprintf(w, "\nosg: %d events, final score %d, combo %d; last event 300 %d, 100 %d, 50 %d, miss %d, geki %d, katu %d\n",
@@ -101,6 +111,27 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 			last.Count300, last.Count100, last.Count50, last.CountMiss, last.CountGeki, last.CountKatu)
 		if game.Final.Score != uint32(rp.Score.Score) {
 			fmt.Fprintf(w, "osg: WARNING the final score is not the score of the replay\n")
+		}
+	}
+
+	if game != nil {
+		matched, simOnly, osgOnly := matchEvents(j.Events, game.Events)
+		fmt.Fprintf(w, "events: %d of the simulation (%d) match the %d of the game by time (within %d ms); %d are only in the simulation, %d only in the game\n",
+			matched, len(j.Events), len(game.Events), eventTolerance, len(simOnly), len(osgOnly))
+		if verbose {
+			list := func(title string, n int, line func(i int) string) {
+				fmt.Fprintf(w, "%s (first %d):\n", title, min(n, 20))
+				for i := 0; i < min(n, 20); i++ {
+					fmt.Fprintln(w, "  "+line(i))
+				}
+			}
+			list("only in the simulation", len(simOnly), func(i int) string {
+				e := simOnly[i]
+				return fmt.Sprintf("t=%.0f object %d %s hit=%v", e.Time, e.Object, e.Part, e.Hit)
+			})
+			list("only in the game", len(osgOnly), func(i int) string {
+				return fmt.Sprintf("#%d t=%d combo %d", osgOnly[i], game.Events[osgOnly[i]].Time, game.Events[osgOnly[i]].Combo)
+			})
 		}
 	}
 
@@ -151,4 +182,35 @@ func abs(a int) int {
 		return -a
 	}
 	return a
+}
+
+// eventTolerance is how far apart in ms the times of the same event can be.
+const eventTolerance = 2
+
+// matchEvents pairs the events of the simulation with the events of the game
+// that happen at the same time. Both are in time order. It returns the number
+// of pairs, the events of the simulation that have no pair and the indexes of
+// the events of the game that have none.
+func matchEvents(simEvents []sim.Event, game []osg.Event) (matched int, simOnly []sim.Event, osgOnly []int) {
+	i, k := 0, 0
+	for i < len(simEvents) && k < len(game) {
+		a, b := simEvents[i].Time, float64(game[k].Time)
+		switch {
+		case math.Abs(a-b) <= eventTolerance:
+			matched++
+			i++
+			k++
+		case a < b:
+			simOnly = append(simOnly, simEvents[i])
+			i++
+		default:
+			osgOnly = append(osgOnly, k)
+			k++
+		}
+	}
+	simOnly = append(simOnly, simEvents[i:]...)
+	for ; k < len(game); k++ {
+		osgOnly = append(osgOnly, k)
+	}
+	return matched, simOnly, osgOnly
 }

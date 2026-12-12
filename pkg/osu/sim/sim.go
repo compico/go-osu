@@ -1,10 +1,10 @@
 // Package sim replays a score on a beatmap: it matches the key presses and the
 // cursor of a replay to the hit objects and says how each of them was hit.
 //
-// It is osu!standard only, and so far it judges what a click decides: circles
-// and the heads of sliders. The path of a slider (ticks, repeats, the end) and
-// spinners are not simulated, so the counts of a result are not complete yet;
-// the hit errors are the part that can be compared with the game.
+// It is osu!standard only. Circles and the heads of sliders are judged by the
+// clicks, the rest of a slider (ticks, repeats, end) by following the ball with
+// a key held, see slider.go. Spinners are not simulated, so the counts of the
+// result are the ones of the objects that are not spinners.
 //
 // Rules that were taken from the game and may differ in details (they are the
 // first thing to check when a result does not match):
@@ -23,6 +23,7 @@ package sim
 
 import (
 	"math"
+	"sort"
 
 	"github.com/compico/go-osu/pkg/osu"
 	"github.com/compico/go-osu/pkg/osu/replay"
@@ -61,11 +62,29 @@ type Hit struct {
 	Error float64
 	// Distance of the cursor from the object, in osu! pixels.
 	Distance float64
+	// Final is the result of the whole object: the one of the circle, or of
+	// the slider by its parts (Result is the one of its head only).
+	Final Result
+	// Parts of a slider, and how many of them are hit; 1 and 0 or 1 for a circle.
+	Parts, PartsHit int
+}
+
+// Event is the judgement of one part of an object, at the time it is made: the
+// click for a circle or a head, the time of a miss, the time of a tick.
+type Event struct {
+	Time   float64
+	Object int
+	Part   Part
+	Hit    bool
 }
 
 // Judgement is the result of a simulation.
 type Judgement struct {
 	Hits []Hit
+	// Events are the judgements of all parts in time order, and MaxCombo
+	// is the longest run of hit parts.
+	Events   []Event
+	MaxCombo int
 	// Rate is the clock rate of the mods.
 	Rate float64
 	// Radius of the objects in osu! pixels, and the windows (in ms of the map).
@@ -192,6 +211,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		record(o, Miss, false, replay.Frame{}, 0)
 	}
 	sortHits(j.Hits)
+	j.judgeParts(bm, mods, frames)
 	return j
 }
 
@@ -272,4 +292,83 @@ func (j Judgement) Stats(circlesOnly bool) Stats {
 		s.UnstableRate = 10 * math.Sqrt(math.Max(0, sumSq/n-s.MeanError*s.MeanError))
 	}
 	return s
+}
+
+// judgeParts judges the parts of the objects, the sliders after their heads,
+// and counts the combo.
+func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) {
+	states := timingStates(bm.TimingPoints)
+	tr := newTrack(frames)
+	flip := mods&osu.HR != 0
+
+	for i := range j.Hits {
+		h := &j.Hits[i]
+		ho := bm.HitObjects[h.Index]
+
+		t := float64(h.Time)
+		if !h.Clicked {
+			t = float64(ho.Time) + j.Window50
+		}
+		part := PartCircle
+		if h.Slider {
+			part = PartHead
+		}
+		j.Events = append(j.Events, Event{t, h.Index, part, h.Result != Miss})
+		h.Final, h.Parts = h.Result, 1
+		if h.Result != Miss {
+			h.PartsHit = 1
+		}
+		if !h.Slider {
+			continue
+		}
+
+		s := newSlider(bm, states, ho, flip)
+		if s == nil {
+			continue
+		}
+		for _, el := range s.elements[1:] {
+			hit := s.tracking(tr, el.time, j.Radius)
+			j.Events = append(j.Events, Event{el.time, h.Index, el.kind, hit})
+			h.Parts++
+			if hit {
+				h.PartsHit++
+			}
+		}
+		h.Final = resultOf(h.PartsHit, h.Parts)
+	}
+
+	sort.SliceStable(j.Events, func(a, b int) bool { return j.Events[a].Time < j.Events[b].Time })
+	combo := 0
+	for _, e := range j.Events {
+		if !e.Hit {
+			combo = 0
+			continue
+		}
+		combo++
+		j.MaxCombo = max(j.MaxCombo, combo)
+	}
+}
+
+// Counts are the results of the objects as the result screen counts them.
+type Counts struct {
+	Great, Ok, Meh, Miss int
+	MaxCombo             int
+}
+
+// Counts counts the final result of every object. The spinners are not in it.
+func (j Judgement) Counts() Counts {
+	c := Counts{MaxCombo: j.MaxCombo}
+	for _, h := range j.Hits {
+		switch h.Final {
+		case Great:
+			c.Great++
+		case Ok:
+			c.Ok++
+		case Meh:
+			c.Meh++
+		default:
+			c.Miss++
+		}
+	}
+	return c
 }

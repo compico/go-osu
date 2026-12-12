@@ -1,0 +1,249 @@
+package sim
+
+import (
+	"math"
+	"testing"
+
+	"github.com/compico/go-osu/pkg/osu"
+	"github.com/compico/go-osu/pkg/osu/replay"
+	"github.com/compico/go-osu/pkg/vector2d"
+)
+
+// A slider of 100 px, starting at (100, 100) and going right, beat 1000 ms,
+// velocity 100 px per beat: a span lasts 1000 ms. With tick rate 2 there is a
+// tick every 50 px.
+func sliderMap(repeat int, extra ...osu.TimingPoint) *osu.Beatmap {
+	tp := append([]osu.TimingPoint{{Time: 0, BeatLength: 1000, Uninherited: true}}, extra...)
+	return &osu.Beatmap{
+		CircleSize: 4, OverallDifficulty: 5, SliderMultiplier: 1, SliderTickRate: 2,
+		TimingPoints: tp,
+		HitObjects: []osu.HitObject{{
+			Time: 1000, Type: osu.HitSlider, Pos: vector2d.Vector2dd{X: 100, Y: 100},
+			CurveType: osu.LinearCurve, Curves: []vector2d.Vector2dd{{X: 200, Y: 100}},
+			Repeat: repeat, PixelLength: 100,
+		}},
+	}
+}
+
+// follow makes the frames of a cursor that is on the ball from the start of the
+// slider to its end, with the key held from the click until until (ms).
+func follow(bm *osu.Beatmap, until int32) []replay.Frame {
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	var out []replay.Frame
+	for t := int32(990); t <= int32(s.end())+50; t += 10 {
+		b := s.ballAt(float64(t))
+		f := replay.Frame{Time: t, X: float32(b.X), Y: float32(b.Y)}
+		if t <= until {
+			f.Keys = replay.M1 | replay.K1
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+func TestSliderElements(t *testing.T) {
+	bm := sliderMap(1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	// head, one tick at 50 px (a tick at 100 px is at the end), the end at 36 ms before.
+	var got []element
+	got = append(got, s.elements...)
+	want := []element{{1000, PartHead}, {1500, PartTick}, {1964, PartTail}}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i := range want {
+		if math.Abs(got[i].time-want[i].time) > 1e-6 || got[i].kind != want[i].kind {
+			t.Fatalf("%d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	// Two spans: a tick in each, the second reversed, and a repeat between.
+	bm = sliderMap(2)
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	var kinds []Part
+	var times []float64
+	for _, e := range s.elements {
+		kinds = append(kinds, e.kind)
+		times = append(times, e.time)
+	}
+	wantKinds := []Part{PartHead, PartTick, PartRepeat, PartTick, PartTail}
+	wantTimes := []float64{1000, 1500, 2000, 2500, 2964}
+	for i := range wantKinds {
+		if kinds[i] != wantKinds[i] || math.Abs(times[i]-wantTimes[i]) > 1e-6 {
+			t.Fatalf("%v %v", kinds, times)
+		}
+	}
+}
+
+func TestSliderVelocityFromInheritedPoint(t *testing.T) {
+	// A velocity of 2: the span is 500 ms.
+	bm := sliderMap(1, osu.TimingPoint{Time: 0, BeatLength: -50})
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	if math.Abs(s.spanDur-500) > 1e-9 {
+		t.Fatalf("span %v", s.spanDur)
+	}
+	// The end is not before the middle of a short slider: 100 ms, so 36 ms before.
+	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1464) > 1e-6 {
+		t.Fatalf("%+v", tail)
+	}
+	// An uninherited point puts the velocity back to 1.
+	bm = sliderMap(1, osu.TimingPoint{Time: 0, BeatLength: -50}, osu.TimingPoint{Time: 500, BeatLength: 1000, Uninherited: true})
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	if math.Abs(s.spanDur-1000) > 1e-9 {
+		t.Fatalf("reset: %v", s.spanDur)
+	}
+}
+
+func TestShortSliderEndIsAtTheMiddle(t *testing.T) {
+	bm := sliderMap(1)
+	bm.HitObjects[0].PixelLength = 5 // 50 ms: the middle is later than end - 36
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1025) > 1e-6 {
+		t.Fatalf("%+v", tail)
+	}
+}
+
+func TestSliderAllHit(t *testing.T) {
+	bm := sliderMap(1)
+	j := Judge(bm, 0, follow(bm, 2100))
+	h := j.Hits[0]
+	if h.Result != Great || h.Final != Great || h.Parts != 3 || h.PartsHit != 3 {
+		t.Fatalf("%+v", h)
+	}
+	if c := j.Counts(); c.Great != 1 || c.MaxCombo != 3 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestSliderPartially(t *testing.T) {
+	bm := sliderMap(1)
+	// The key is released at 1200: the tick and the end are missed.
+	j := Judge(bm, 0, follow(bm, 1200))
+	if h := j.Hits[0]; h.Final != Meh || h.PartsHit != 1 {
+		t.Fatalf("%+v", h)
+	}
+	// The key is released at 1700: the tick is hit, the end is not: 2 of 3.
+	j = Judge(bm, 0, follow(bm, 1700))
+	if h := j.Hits[0]; h.Final != Ok || h.PartsHit != 2 {
+		t.Fatalf("%+v", h)
+	}
+	// The cursor leaves the slider after the head: the tick and the end are missed.
+	frames := follow(bm, 2100)
+	for i := range frames {
+		if frames[i].Time > 1100 {
+			frames[i].Y += 100
+		}
+	}
+	j = Judge(bm, 0, frames)
+	if h := j.Hits[0]; h.Final != Meh || h.PartsHit != 1 {
+		t.Fatalf("off the ball: %+v", h)
+	}
+	if j.MaxCombo != 1 {
+		t.Fatalf("combo %d", j.MaxCombo)
+	}
+}
+
+func TestSliderWithoutHeadCanStillBeFollowed(t *testing.T) {
+	bm := sliderMap(1)
+	frames := follow(bm, 2100)
+	frames[0].Keys = 0 // the key is held from before the head? no: from 1000 on
+	for i := range frames {
+		if frames[i].Time < 1300 { // no press at the head: the key comes late
+			frames[i].Keys = 0
+		} else {
+			frames[i].Keys = replay.M1 | replay.K1
+		}
+	}
+	j := Judge(bm, 0, frames)
+	h := j.Hits[0]
+	// The click at 1300 is too late for the head (OD 5: 150 ms window, 300 ms late).
+	if h.Result != Miss || h.PartsHit != 2 || h.Final != Ok {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestSliderHRFlipsThePath(t *testing.T) {
+	bm := sliderMap(1)
+	frames := follow(bm, 2100)
+	for i := range frames {
+		frames[i].Y = 384 - frames[i].Y
+	}
+	if h := Judge(bm, osu.HR, frames).Hits[0]; h.Final != Great {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestTrackDropsTheSkipFrames(t *testing.T) {
+	tr := newTrack([]replay.Frame{{Time: 0}, {Time: 3057}, {Time: 15, X: 1}, {Time: 30, X: 2}})
+	if len(tr.frames) != 3 || tr.frames[0].Time != 0 || tr.frames[1].Time != 15 {
+		t.Fatalf("%+v", tr.frames)
+	}
+	x, _, _, ok := tr.at(22.5)
+	if !ok || math.Abs(x-1.5) > 1e-9 {
+		t.Fatalf("%v %v", x, ok)
+	}
+	if _, _, _, ok := (track{}).at(5); ok {
+		t.Fatal("empty")
+	}
+}
+
+func TestResultOf(t *testing.T) {
+	for _, c := range []struct {
+		hit, total int
+		want       Result
+	}{{3, 3, Great}, {2, 3, Ok}, {2, 4, Ok}, {1, 3, Meh}, {1, 4, Meh}, {0, 3, Miss}} {
+		if got := resultOf(c.hit, c.total); got != c.want {
+			t.Errorf("%d/%d: %v, want %v", c.hit, c.total, got, c.want)
+		}
+	}
+}
+
+func TestComboBreaksOnAMiss(t *testing.T) {
+	// A circle, a missed circle, a circle: the longest run is 1.
+	m := newMap(circle(1000, 100, 100), circle(2000, 100, 100), circle(3000, 100, 100))
+	j := Judge(m, 0, cat(click(1000, 100, 100), click(3000, 100, 100)))
+	if j.MaxCombo != 1 || len(j.Events) != 3 {
+		t.Fatalf("%d %+v", j.MaxCombo, j.Events)
+	}
+	if e := j.Events[1]; e.Hit || e.Time != 2000+j.Window50 {
+		t.Fatalf("the miss is at the end of its window: %+v", e)
+	}
+	j = Judge(m, 0, cat(click(1000, 100, 100), click(2000, 100, 100), click(3000, 100, 100)))
+	if j.MaxCombo != 3 || j.Counts().Great != 3 {
+		t.Fatalf("%d %+v", j.MaxCombo, j.Counts())
+	}
+}
+
+func TestFollowCircleIsWiderThanTheCircle(t *testing.T) {
+	bm := sliderMap(1)
+	// Radius is 36.48, the follow circle 87.6.
+	for _, c := range []struct {
+		off  float32
+		want Result
+	}{{0, Great}, {60, Great}, {80, Great}, {100, Meh}} {
+		frames := follow(bm, 2100)
+		for i := range frames {
+			if frames[i].Time > 1100 {
+				frames[i].Y += c.off
+			}
+		}
+		if h := Judge(bm, 0, frames).Hits[0]; h.Final != c.want {
+			t.Errorf("offset %v: %+v, want %v", c.off, h, c.want)
+		}
+	}
+}
+
+func TestNoTickRightAtTheEnd(t *testing.T) {
+	// 51 px: the tick at 50 px is within 10 ms (1 px) of the end, so it is left out.
+	bm := sliderMap(1)
+	bm.HitObjects[0].PixelLength = 51
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	if len(s.elements) != 2 {
+		t.Fatalf("%+v", s.elements)
+	}
+	bm.HitObjects[0].PixelLength = 52
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
+	if len(s.elements) != 3 {
+		t.Fatalf("%+v", s.elements)
+	}
+}

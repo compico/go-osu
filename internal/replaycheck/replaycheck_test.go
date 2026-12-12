@@ -8,6 +8,7 @@ import (
 	"github.com/compico/go-osu/internal/osg"
 	"github.com/compico/go-osu/pkg/osu"
 	"github.com/compico/go-osu/pkg/osu/replay"
+	"github.com/compico/go-osu/pkg/osu/sim"
 	"github.com/compico/go-osu/pkg/vector2d"
 )
 
@@ -84,5 +85,23 @@ func TestNearestWithoutEvents(t *testing.T) {
 func TestRunErrors(t *testing.T) {
 	if err := Run(Options{Replay: "none.osr", Map: "none.osu"}, &bytes.Buffer{}); err == nil {
 		t.Fatal("missing replay")
+	}
+}
+
+func TestMatchEvents(t *testing.T) {
+	simEvents := []sim.Event{{Time: 100}, {Time: 200.4}, {Time: 300}, {Time: 450}}
+	game := []osg.Event{{Time: 101}, {Time: 201}, {Time: 400}, {Time: 450}}
+	m, so, go_ := matchEvents(simEvents, game)
+	if m != 3 || len(so) != 1 || so[0].Time != 300 || len(go_) != 1 || go_[0] != 2 {
+		t.Fatalf("%d %+v %v", m, so, go_)
+	}
+	// Leftovers on either side.
+	m, so, go_ = matchEvents([]sim.Event{{Time: 1}}, []osg.Event{{Time: 1}, {Time: 50}})
+	if m != 1 || len(so) != 0 || len(go_) != 1 {
+		t.Fatalf("%d %+v %v", m, so, go_)
+	}
+	m, so, go_ = matchEvents([]sim.Event{{Time: 1}, {Time: 9}}, nil)
+	if m != 0 || len(so) != 2 || len(go_) != 0 {
+		t.Fatalf("%d %+v %v", m, so, go_)
 	}
 }
