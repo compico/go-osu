@@ -76,6 +76,10 @@ type Event struct {
 	Object int
 	Part   Part
 	Hit    bool
+	// Judged is set for the events that settle the result of an object: a
+	// circle, and the end of a slider. Result is that result.
+	Judged bool
+	Result Result
 }
 
 // Judgement is the result of a simulation.
@@ -313,7 +317,11 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		if h.Slider {
 			part = PartHead
 		}
-		j.Events = append(j.Events, Event{t, h.Index, part, h.Result != Miss})
+		ev := Event{Time: t, Object: h.Index, Part: part, Hit: h.Result != Miss}
+		if !h.Slider {
+			ev.Judged, ev.Result = true, h.Result
+		}
+		j.Events = append(j.Events, ev)
 		h.Final, h.Parts = h.Result, 1
 		if h.Result != Miss {
 			h.PartsHit = 1
@@ -324,22 +332,27 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 
 		s := newSlider(bm, states, ho, flip)
 		if s == nil {
+			j.Events = append(j.Events, Event{Time: t, Object: h.Index, Part: PartEnd, Hit: h.Result != Miss, Judged: true, Result: h.Result})
 			continue
 		}
 		for _, el := range s.elements[1:] {
 			hit := s.tracking(tr, el.time, j.Radius)
-			j.Events = append(j.Events, Event{el.time, h.Index, el.kind, hit})
+			j.Events = append(j.Events, Event{Time: el.time, Object: h.Index, Part: el.kind, Hit: hit})
 			h.Parts++
 			if hit {
 				h.PartsHit++
 			}
 		}
 		h.Final = resultOf(h.PartsHit, h.Parts)
+		j.Events = append(j.Events, Event{Time: s.end(), Object: h.Index, Part: PartEnd, Hit: h.Final != Miss, Judged: true, Result: h.Final})
 	}
 
 	sort.SliceStable(j.Events, func(a, b int) bool { return j.Events[a].Time < j.Events[b].Time })
 	combo := 0
 	for _, e := range j.Events {
+		if e.Part == PartEnd {
+			continue // not a part with a combo of its own
+		}
 		if !e.Hit {
 			combo = 0
 			continue
