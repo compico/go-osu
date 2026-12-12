@@ -171,6 +171,15 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 		matched, simOnly, osgOnly := matchEvents(j.Events, game.Events)
 		fmt.Fprintf(w, "events: %d of the simulation (%d) match the %d of the game by time (within %d ms); %d are only in the simulation, %d only in the game\n",
 			matched, len(j.Events), len(game.Events), eventTolerance, len(simOnly), len(osgOnly))
+		divs := diverge(j.Events, game.Events)
+		if len(divs) == 0 {
+			fmt.Fprintln(w, "counts: the simulation has the same 300/100/50/miss as the game after every event")
+		} else {
+			fmt.Fprintf(w, "counts: the simulation differs from the game after %d events; the first changes of the difference (game | simulation, 300/100/50/miss):\n", len(divs))
+			for _, d := range divs[:min(len(divs), 15)] {
+				fmt.Fprintf(w, "  #%d t=%d: %v | %v\n", d.Index, d.Time, d.Game, d.Sim)
+			}
+		}
 		if verbose {
 			list := func(title string, n int, line func(i int) string) {
 				fmt.Fprintf(w, "%s (first %d):\n", title, min(n, 20))
@@ -191,7 +200,7 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 	if verbose {
 		fmt.Fprintln(w)
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "object\ttime\tkind\tresult\tclick\terror\tdistance\tosg event")
+		fmt.Fprintln(tw, "object\ttime\tkind\tresult\tfinal\tparts\tclick\terror\tdistance\tosg event")
 		for _, h := range j.Hits {
 			ho := bm.HitObjects[h.Index]
 			kind := "circle"
@@ -203,7 +212,11 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 				click = fmt.Sprint(h.Time)
 				errMs = fmt.Sprintf("%.1f", h.Error)
 			}
-			fmt.Fprintf(tw, "%d\t%d\t%s\t%s\t%s\t%s\t%.1f\t%s\n", h.Index, ho.Time, kind, h.Result, click, errMs, h.Distance, nearest(game, ho.Time))
+			parts := "-"
+			if h.Slider {
+				parts = fmt.Sprintf("%d/%d", h.PartsHit, h.Parts)
+			}
+			fmt.Fprintf(tw, "%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%.1f\t%s\n", h.Index, ho.Time, kind, h.Result, h.Final, parts, click, errMs, h.Distance, nearest(game, ho.Time))
 		}
 		return tw.Flush()
 	}
@@ -266,4 +279,62 @@ func matchEvents(simEvents []sim.Event, game []osg.Event) (matched int, simOnly 
 		osgOnly = append(osgOnly, k)
 	}
 	return matched, simOnly, osgOnly
+}
+
+// divergence is an event of the game after which the counts of the simulation
+// are not the ones of the game.
+type divergence struct {
+	Index     int
+	Time      uint32
+	Game, Sim [4]int
+}
+
+// diverge compares the counts after every event of the game with the counts
+// of the simulation at the same time, and returns the events where the
+// difference between them changes.
+func diverge(simEvents []sim.Event, game []osg.Event) []divergence {
+	type judged struct {
+		time   float64
+		counts [4]int
+	}
+	var js []judged
+	var cum [4]int
+	for _, e := range simEvents {
+		if !e.Judged {
+			continue
+		}
+		switch e.Result {
+		case sim.Great:
+			cum[0]++
+		case sim.Ok:
+			cum[1]++
+		case sim.Meh:
+			cum[2]++
+		default:
+			cum[3]++
+		}
+		js = append(js, judged{e.Time, cum})
+	}
+
+	var out []divergence
+	var last [4]int
+	for k, g := range game {
+		n := sort.Search(len(js), func(i int) bool { return js[i].time > float64(g.Time)+eventTolerance })
+		var sc [4]int
+		if n > 0 {
+			sc = js[n-1].counts
+		}
+		gc := [4]int{int(g.Count300), int(g.Count100), int(g.Count50), int(g.CountMiss)}
+		var diff [4]int
+		for i := range diff {
+			diff[i] = sc[i] - gc[i]
+		}
+		if diff != last {
+			if diff != ([4]int{}) {
+				out = append(out, divergence{k, g.Time, gc, sc})
+			}
+			last = diff
+		}
+	}
+	return out
 }

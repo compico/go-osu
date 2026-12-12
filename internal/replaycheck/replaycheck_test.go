@@ -120,3 +120,26 @@ func TestDiffs(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestDiverge(t *testing.T) {
+	simEvents := []sim.Event{
+		{Time: 100, Judged: true, Result: sim.Great},
+		{Time: 150, Part: sim.PartTick}, // not a judgement
+		{Time: 200, Judged: true, Result: sim.Great},
+		{Time: 300, Judged: true, Result: sim.Miss},
+	}
+	game := []osg.Event{
+		{Time: 100, Count300: 1},
+		{Time: 150, Count300: 1},
+		{Time: 200, Count300: 1, Count100: 1}, // the game says 100, the simulation 300
+		{Time: 300, Count300: 1, Count100: 1, CountMiss: 1},
+	}
+	d := diverge(simEvents, game)
+	if len(d) != 1 || d[0].Index != 2 || d[0].Sim != [4]int{2, 0, 0, 0} || d[0].Game != [4]int{1, 1, 0, 0} {
+		t.Fatalf("%+v", d)
+	}
+	same := []osg.Event{{Time: 100, Count300: 1}, {Time: 200, Count300: 2}, {Time: 300, Count300: 2, CountMiss: 1}}
+	if d := diverge(simEvents, same); len(d) != 0 {
+		t.Fatalf("%+v", d)
+	}
+}
