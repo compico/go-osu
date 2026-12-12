@@ -348,7 +348,9 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 			continue // not a part with a combo of its own
 		}
 		if !e.Hit {
-			combo = 0
+			if e.Part != PartTail { // a missed end of a slider does not break the combo
+				combo = 0
+			}
 			continue
 		}
 		combo++
