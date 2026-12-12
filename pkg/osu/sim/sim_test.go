@@ -34,7 +34,7 @@ func TestWindows(t *testing.T) {
 	for _, c := range []struct {
 		off  int32
 		want Result
-	}{{0, Great}, {50, Great}, {-50, Great}, {51, Ok}, {100, Ok}, {-100, Ok}, {101, Meh}, {150, Meh}, {-150, Meh}} {
+	}{{0, Great}, {49, Great}, {-49, Great}, {50, Ok}, {-50, Ok}, {99, Ok}, {100, Meh}, {-100, Meh}, {150, Meh}, {-150, Meh}} {
 		j := Judge(newMap(circle(1000, 100, 100)), 0, click(1000+c.off, 100, 100))
 		if len(j.Hits) != 1 || j.Hits[0].Result != c.want || !j.Hits[0].Clicked {
 			t.Errorf("offset %d: %+v, want %v", c.off, j.Hits, c.want)
@@ -156,8 +156,8 @@ func TestMods(t *testing.T) {
 		t.Fatal("no flip without HR")
 	}
 	// DT: windows are 1.5 times longer in map time, errors are in game time.
-	dt := Judge(m, osu.DT, click(1075, 100, 100))
-	if dt.Hits[0].Result != Great || dt.Hits[0].Error != 50 {
+	dt := Judge(m, osu.DT, click(1060, 100, 100))
+	if dt.Hits[0].Result != Great || dt.Hits[0].Error != 40 {
 		t.Fatalf("DT: %+v", dt.Hits)
 	}
 	ez := Judge(m, osu.EZ, nil)

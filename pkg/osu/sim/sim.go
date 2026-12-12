@@ -182,9 +182,9 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 					}
 					res := Meh
 					switch a := math.Abs(dt); {
-					case a <= j.Window300:
+					case a < j.Window300:
 						res = Great
-					case a <= j.Window100:
+					case a < j.Window100:
 						res = Ok
 					}
 					// Hitting an object misses the ones before it that were not hit.
