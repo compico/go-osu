@@ -96,18 +96,23 @@ func TestHeldKeyIsOneClick(t *testing.T) {
 }
 
 func TestNoteLock(t *testing.T) {
-	// Two objects 60 ms apart in different places. A click at the second one
-	// at 1010 is for the second: the first has not come yet, so it is locked.
+	// Two objects 60 ms apart in different places (OD 5: the 50 window is 150 ms).
 	m := newMap(circle(1000, 100, 100), circle(1060, 300, 300))
+	// The first one is not hit and its window has not passed: it locks the
+	// second, a click on the second is ignored. (Both are misses.)
 	j := Judge(m, 0, click(1040, 300, 300))
-	if j.Hits[0].Result != Miss || j.Hits[1].Result != Great {
-		// the first object time has passed? 1040 > 1000: so it is passed, click is for the second
-		t.Fatalf("%+v", j.Hits)
+	if j.Hits[0].Result != Miss || j.Hits[1].Result != Miss || j.Hits[1].Clicked {
+		t.Fatalf("locked after its time: %+v", j.Hits)
 	}
-	// A click before the first one's time is locked out of the second.
+	// The same before its time.
 	j = Judge(m, 0, click(990, 300, 300))
 	if j.Hits[1].Result != Miss {
 		t.Fatalf("locked: %+v", j.Hits)
+	}
+	// When the window of the first one has passed (it is a miss), the second is free.
+	j = Judge(m, 0, click(1155, 300, 300))
+	if j.Hits[0].Result != Miss || j.Hits[1].Result != Ok || !j.Hits[1].Clicked {
+		t.Fatalf("free: %+v", j.Hits)
 	}
 }
 
@@ -199,25 +204,37 @@ func TestResultString(t *testing.T) {
 	}
 }
 
-// 1-2: the second is hit first, well timed, after the first one's time has
-// passed. The first is a miss at once, a later click on it does not hit it.
-func TestHittingALaterObjectMissesTheEarlier(t *testing.T) {
+// A click that is not on the first object that waits for a hit does not hit
+// a later one, even when it is on it and the first object's time has passed:
+// the later one stays locked until the window of the first has passed (the
+// game gave a miss at that moment, the click before it was lost).
+func TestLaterObjectIsLockedUntilTheWindowOfTheEarlierPassed(t *testing.T) {
 	m := newMap(circle(1000, 100, 100), circle(1050, 300, 300))
-	frames := cat(click(1040, 300, 300), click(1060, 100, 100))
-	j := Judge(m, 0, frames)
-	if j.Hits[0].Result != Miss || j.Hits[0].Clicked {
-		t.Fatalf("first: %+v", j.Hits[0])
-	}
-	if j.Hits[1].Result != Great || j.Hits[1].Time != 1040 {
-		t.Fatalf("second: %+v", j.Hits[1])
-	}
-	// Three in a row: hitting the third misses both before it.
-	m = newMap(circle(1000, 100, 100), circle(1030, 200, 200), circle(1060, 300, 300))
-	j = Judge(m, 0, click(1060, 300, 300))
-	if j.Hits[0].Result != Miss || j.Hits[1].Result != Miss || j.Hits[2].Result != Great {
+	j := Judge(m, 0, click(1040, 300, 300))
+	if j.Hits[0].Result != Miss || j.Hits[1].Result != Miss || j.Hits[1].Clicked {
 		t.Fatalf("%+v", j.Hits)
 	}
-	if len(j.Hits) != 3 {
-		t.Fatalf("every object is judged once: %+v", j.Hits)
+	// A click on the first one still hits it, and then the second is free.
+	j = Judge(m, 0, cat(click(1010, 100, 100), click(1050, 300, 300)))
+	if j.Hits[0].Result != Great || j.Hits[1].Result != Great {
+		t.Fatalf("%+v", j.Hits)
+	}
+}
+
+// The game cuts the windows to whole milliseconds: OD 9.3 gives 24, 65, 107
+// and not 24.2, 65.6, 107.
+func TestWindowsAreWholeMilliseconds(t *testing.T) {
+	m := newMap(circle(1000, 100, 100))
+	m.OverallDifficulty = 9.3
+	j := Judge(m, 0, nil)
+	if j.Window300 != 24 || j.Window100 != 65 || j.Window50 != 107 {
+		t.Fatalf("%v %v %v", j.Window300, j.Window100, j.Window50)
+	}
+	// An error of 24 ms is not a 300, 23 is.
+	if r := Judge(m, 0, click(1024, 100, 100)).Hits[0].Result; r != Ok {
+		t.Fatalf("24 ms: %v", r)
+	}
+	if r := Judge(m, 0, click(1023, 100, 100)).Hits[0].Result; r != Great {
+		t.Fatalf("23 ms: %v", r)
 	}
 }

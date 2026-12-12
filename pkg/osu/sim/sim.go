@@ -117,11 +117,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 	}
 
 	j := Judgement{
-		Rate:      rate,
-		Radius:    54.4 - 4.48*cs,
-		Window300: (80 - 6*od) * rate,
-		Window100: (140 - 8*od) * rate,
-		Window50:  (200 - 10*od) * rate,
+		Rate:   rate,
+		Radius: 54.4 - 4.48*cs,
+		// The game cuts the windows to whole milliseconds before it uses them.
+		Window300: math.Floor(80-6*od) * rate,
+		Window100: math.Floor(140-8*od) * rate,
+		Window50:  math.Floor(200-10*od) * rate,
 	}
 
 	type object struct {
@@ -179,10 +180,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
 				if dt >= -j.Window50 && dt <= j.Window50 {
 					if dist > j.Radius {
-						if dt < 0 {
-							break // it is still to come, so it locks the rest
-						}
-						continue // its time has passed; the click may be for a later one
+						break // it is not hit, so it locks the rest until its window has passed
 					}
 					res := Meh
 					switch a := math.Abs(dt); {
@@ -190,10 +188,6 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 						res = Great
 					case a < j.Window100:
 						res = Ok
-					}
-					// Hitting an object misses the ones before it that were not hit.
-					for _, earlier := range pending[:k] {
-						record(earlier, Miss, false, f, 0)
 					}
 					record(o, res, true, f, dist)
 					pending = pending[k+1:]
