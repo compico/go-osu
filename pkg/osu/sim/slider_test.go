@@ -127,6 +127,10 @@ func TestSliderPartially(t *testing.T) {
 	if h := j.Hits[0]; h.Final != Ok || h.PartsHit != 2 {
 		t.Fatalf("%+v", h)
 	}
+	// The missed end gives no combo and does not break it.
+	if j.MaxCombo != 2 {
+		t.Fatalf("combo %d", j.MaxCombo)
+	}
 	// The cursor leaves the slider after the head: the tick and the end are missed.
 	frames := follow(bm, 2100)
 	for i := range frames {
