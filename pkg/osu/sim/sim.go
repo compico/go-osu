@@ -329,8 +329,14 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 			j.Events = append(j.Events, Event{Time: t, Object: h.Index, Part: PartEnd, Hit: h.Result != Miss, Judged: true, Result: h.Result})
 			continue
 		}
-		for _, el := range s.elements[1:] {
-			hit := s.tracking(tr, el.time, j.Radius)
+		els := s.elements[1:]
+		times := make([]float64, len(els))
+		for i, el := range els {
+			times[i] = el.time
+		}
+		follow := s.followed(tr, times, j.Radius)
+		for i, el := range els {
+			hit := follow[i]
 			j.Events = append(j.Events, Event{Time: el.time, Object: h.Index, Part: el.kind, Hit: hit})
 			h.Parts++
 			if hit {
