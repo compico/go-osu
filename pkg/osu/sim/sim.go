@@ -12,13 +12,11 @@
 //     scaled by the clock rate, with OD changed by EZ (x0.5) and HR (x1.4);
 //   - a click hits an object when the cursor, at the frame of the click, is
 //     within the radius 54.4-4.48*CS (CS changed by EZ and HR) of it;
-//   - a click is only for the first objects that are not judged: it can go to
-//     a later one only when the time of every earlier one has passed (note
-//     lock);
-//   - hitting an object makes the earlier ones that are not hit a miss at once;
+//   - a click is only for the first object that is not judged (note lock): a
+//     later one is free when the window of the earlier has passed;
+//   - objects of a stack are moved up and left as in the game;
 //   - a click on an object in the miss window before the hit window (400 ms)
 //     is a miss for it;
-//   - the stack offset of the objects is not applied.
 package sim
 
 import (
@@ -95,19 +93,24 @@ type Judgement struct {
 	Radius               float64
 	Window300, Window100 float64
 	Window50             float64
+
+	stack []float64 // the offset of every hit object because of stacks
 }
 
 // Judge matches the frames of a replay to the objects of a map.
 func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
-	cs, od := bm.CircleSize, bm.OverallDifficulty
+	cs, od, ar := bm.CircleSize, bm.OverallDifficulty, bm.ApproachRate
 	switch {
 	case mods&osu.HR != 0:
 		cs = math.Min(cs*1.3, 10)
 		od = math.Min(od*1.4, 10)
+		ar = math.Min(ar*1.4, 10)
 	case mods&osu.EZ != 0:
 		cs *= 0.5
 		od *= 0.5
+		ar *= 0.5
 	}
+	stack := stackOffsets(bm, timingStates(bm.TimingPoints), cs, ar)
 	rate := 1.0
 	switch {
 	case mods&osu.DT != 0:
@@ -118,6 +121,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 
 	j := Judgement{
 		Rate:   rate,
+		stack:  stack,
 		Radius: 54.4 - 4.48*cs,
 		// The game cuts the windows to whole milliseconds before it uses them.
 		Window300: math.Floor(80-6*od) * rate,
@@ -137,11 +141,11 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		if ho.Type.IsHitSpinner() {
 			continue
 		}
-		y := ho.Pos.Y
+		y := ho.Pos.Y + stack[i]
 		if mods&osu.HR != 0 {
 			y = 384 - y
 		}
-		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X, y})
+		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X + stack[i], y})
 	}
 
 	record := func(o object, res Result, clicked bool, f replay.Frame, dist float64) {
@@ -325,6 +329,9 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		}
 
 		s := newSlider(bm, states, ho, flip)
+		if s != nil {
+			s.offset = j.stack[h.Index]
+		}
 		if s == nil {
 			j.Events = append(j.Events, Event{Time: t, Object: h.Index, Part: PartEnd, Hit: h.Result != Miss, Judged: true, Result: h.Result})
 			continue
