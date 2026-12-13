@@ -293,3 +293,19 @@ func TestFollowIsGotBackOnlyFromOneRadius(t *testing.T) {
 		t.Fatalf("lost: %+v", h)
 	}
 }
+
+// A slider head cannot be hit after the slider has ended, so it does not lock
+// the objects after it any more, even if its window has not passed yet.
+func TestSliderHeadExpiresWithTheSlider(t *testing.T) {
+	bm := sliderMap(1)
+	bm.HitObjects[0].PixelLength = 10 // 100 ms: from 1000 to 1100, window 50 is 150
+	bm.HitObjects[0].Curves = []vector2d.Vector2dd{{X: 110, Y: 100}}
+	bm.HitObjects = append(bm.HitObjects, circle(1200, 300, 300))
+	j := Judge(bm, 0, click(1130, 300, 300))
+	if len(j.Hits) != 2 || j.Hits[1].Result != Ok || !j.Hits[1].Clicked {
+		t.Fatalf("%+v", j.Hits)
+	}
+	if j.Hits[0].Result != Miss {
+		t.Fatalf("head: %+v", j.Hits[0])
+	}
+}
