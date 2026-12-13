@@ -17,12 +17,9 @@ import (
 //
 // Rules taken from the game: a tick is not placed within 10 ms of the end of
 // a span, the end is judged 36 ms before the end of the slider (but not before
-// the middle of it), and the follow circle is followScale times the circle.
-//
-// followScale is found from replays: they fit values from 2.25 to 2.32 (2.2
-// and 2.35 do not), not the 2.4 of the follow circle that is drawn.
+// the middle of it), and the follow circle is 2.4 times the circle.
 const (
-	followScale    = 2.3
+	followScale    = 2.4
 	lastTickOffset = 36
 	tickEndMargin  = 10
 )
