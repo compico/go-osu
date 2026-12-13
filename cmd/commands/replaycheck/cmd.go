@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/compico/go-osu/cmd/commands"
 	appcfg "github.com/compico/go-osu/internal/config"
@@ -34,6 +35,7 @@ func init() {
 		&cli.StringFlag{Name: "osg", Usage: "path to the .osg file, when it is not next to the replay"},
 		&cli.StringFlag{Name: "osu", Usage: "the osu! folder (default: from the config, or detected)"},
 		&cli.StringFlag{Name: "db", Usage: "path to the SQLite file (default: from the config)"},
+		&cli.StringSliceFlag{Name: "skip", Usage: "do not check the replays whose file name contains this text (for known differences; can be repeated or comma-separated)"},
 		&cli.BoolFlag{Name: "verbose", Usage: "list every hit"},
 	)
 
@@ -96,7 +98,7 @@ func run(ctx context.Context, c *cli.Command) error {
 		if c.String("map") != "" || c.String("osg") != "" {
 			return errors.New("replay-check: --map and --osg need --replay")
 		}
-		return checkAll(dataR, lookup, c.Bool("verbose"))
+		return checkAll(dataR, lookup, c.StringSlice("skip"), c.Bool("verbose"))
 	} else {
 		opts.Replay = r
 		base := r[:len(r)-len(filepath.Ext(r))]
@@ -139,8 +141,19 @@ func isTerminal(f *os.File) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-// checkAll checks every replay of dataR and stops at the first difference.
-func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
+// skipped tells whether the replay is named in skip.
+func skipped(name string, skip []string) bool {
+	for _, s := range skip {
+		if s != "" && strings.Contains(name, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkAll checks every replay of dataR, except those named in skip, and stops
+// at the first difference.
+func checkAll(dataR string, lookup replaycheck.Lookup, skip []string, verbose bool) error {
 	tty := isTerminal(os.Stderr)
 
 	scan := replaycheck.NewProgress(os.Stderr, tty, "scan")
@@ -152,9 +165,13 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 	fmt.Fprintf(os.Stderr, "%d replays to check (%d of Data/r are not checkable: no .osg, no beatmap in the library or not osu!standard)\n", len(list), left)
 
 	bar := replaycheck.NewProgress(os.Stderr, tty, "check")
-	var ok, skipped int
+	var ok, skippedN, known int
 	for i, o := range list {
-		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d | %s", ok, skipped, filepath.Base(o.Replay)))
+		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d | %s", ok, skippedN+known, filepath.Base(o.Replay)))
+		if skipped(filepath.Base(o.Replay), skip) {
+			known++
+			continue
+		}
 		v, err := replaycheck.Check(o)
 		if err != nil {
 			bar.Done()
@@ -162,7 +179,7 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 		}
 		switch {
 		case v.Skipped != "":
-			skipped++
+			skippedN++
 		case len(v.Diffs) == 0:
 			ok++
 		default:
@@ -180,8 +197,8 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 			return fmt.Errorf("replay-check: the simulation differs from the game on %s (%d replays were fine before it)", filepath.Base(o.Replay), ok)
 		}
 	}
-	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d", ok, skipped))
+	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d", ok, skippedN+known))
 	bar.Done()
-	fmt.Printf("checked %d replays: %d match the game, %d skipped (maps with spinners or another version of the map)\n", len(list), ok, skipped)
+	fmt.Printf("checked %d replays: %d match the game, %d skipped (maps with spinners or another version of the map), %d left out by --skip\n", len(list), ok, skippedN, known)
 	return nil
 }
