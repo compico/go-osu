@@ -1,11 +1,10 @@
-package skills
+package osu
 
 import (
 	"fmt"
 	"math"
 	"testing"
 
-	"github.com/compico/go-osu/pkg/osu"
 	"github.com/compico/go-osu/pkg/vector2d"
 )
 
@@ -13,7 +12,7 @@ func TestSliderInit_NonPositivePixelLength(t *testing.T) {
 	position := vector2d.New[float64](128, 256)
 	for _, pixelLength := range []float64{-700, 0, math.NaN(), math.Inf(1)} {
 		t.Run(fmt.Sprint(pixelLength), func(t *testing.T) {
-			hitObject := &osu.HitObject{
+			hitObject := &HitObject{
 				Pos:         position,
 				PixelLength: pixelLength,
 			}
@@ -36,7 +35,7 @@ func TestSliderInit_NonPositivePixelLength(t *testing.T) {
 
 func TestCircumscribedCircle_NonPositivePixelLength(t *testing.T) {
 	position := vector2d.New[float64](128, 256)
-	hitObject := &osu.HitObject{
+	hitObject := &HitObject{
 		Pos:         position,
 		PixelLength: -700,
 	}
