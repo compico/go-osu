@@ -46,7 +46,7 @@ func TestCandidates(t *testing.T) {
 	// A second good one: both are listed, sorted by name.
 	touch(t, filepath.Join(dir, "good-2.osr"), std)
 	touch(t, filepath.Join(dir, "good-2.osg"), []byte{0})
-	list, skipped, err := Candidates(dir, lookup)
+	list, skipped, err := Candidates(dir, lookup, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestCandidates(t *testing.T) {
 }
 
 func TestCandidatesNothing(t *testing.T) {
-	_, _, err := Candidates(t.TempDir(), func(string) (string, bool, error) { return "", false, nil })
+	_, _, err := Candidates(t.TempDir(), func(string) (string, bool, error) { return "", false, nil }, nil)
 	if !errors.Is(err, errNone) {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestCandidatesLookupError(t *testing.T) {
 	touch(t, filepath.Join(dir, "a-1.osr"), []byte{0})
 	touch(t, filepath.Join(dir, "a-1.osg"), []byte{0})
 	boom := errors.New("boom")
-	if _, _, err := Candidates(dir, func(string) (string, bool, error) { return "", false, boom }); !errors.Is(err, boom) {
+	if _, _, err := Candidates(dir, func(string) (string, bool, error) { return "", false, boom }, nil); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }
