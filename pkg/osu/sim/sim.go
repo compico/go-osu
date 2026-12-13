@@ -153,7 +153,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		}
 		until := float64(ho.Time) + j.Window50
 		if ho.Type.IsHitSlider() {
-			if sl := newSlider(bm, states0, *ho, false, rate); sl != nil && sl.end() < until {
+			if sl := newSlider(bm, states0, *ho, false); sl != nil && sl.end() < until {
 				until = sl.end()
 			}
 		}
@@ -340,7 +340,7 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 			continue
 		}
 
-		s := newSlider(bm, states, ho, flip, j.Rate)
+		s := newSlider(bm, states, ho, flip)
 		if s != nil {
 			s.offset = j.stack[h.Index]
 		}

@@ -28,7 +28,7 @@ func sliderMap(repeat int, extra ...osu.TimingPoint) *osu.Beatmap {
 // follow makes the frames of a cursor that is on the ball from the start of the
 // slider to its end, with the key held from the click until until (ms).
 func follow(bm *osu.Beatmap, until int32) []replay.Frame {
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	var out []replay.Frame
 	for t := int32(990); t <= int32(s.end())+50; t += 10 {
 		b := s.ballAt(float64(t))
@@ -43,7 +43,7 @@ func follow(bm *osu.Beatmap, until int32) []replay.Frame {
 
 func TestSliderElements(t *testing.T) {
 	bm := sliderMap(1)
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	// head, one tick at 50 px (a tick at 100 px is at the end), the end at 36 ms before.
 	var got []element
 	got = append(got, s.elements...)
@@ -59,7 +59,7 @@ func TestSliderElements(t *testing.T) {
 
 	// Two spans: a tick in each, the second reversed, and a repeat between.
 	bm = sliderMap(2)
-	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	var kinds []Part
 	var times []float64
 	for _, e := range s.elements {
@@ -78,17 +78,17 @@ func TestSliderElements(t *testing.T) {
 func TestSliderVelocityFromInheritedPoint(t *testing.T) {
 	// A velocity of 2: the span is 500 ms.
 	bm := sliderMap(1, osu.TimingPoint{Time: 0, BeatLength: -50})
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	if math.Abs(s.spanDur-500) > 1e-9 {
 		t.Fatalf("span %v", s.spanDur)
 	}
-	// A short slider of 100 ms: the end is 36 ms before its end, the middle is 50 ms.
+	// The end is not before the middle of a short slider: 100 ms, so 36 ms before.
 	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1464) > 1e-6 {
 		t.Fatalf("%+v", tail)
 	}
 	// An uninherited point puts the velocity back to 1.
 	bm = sliderMap(1, osu.TimingPoint{Time: 0, BeatLength: -50}, osu.TimingPoint{Time: 500, BeatLength: 1000, Uninherited: true})
-	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	if math.Abs(s.spanDur-1000) > 1e-9 {
 		t.Fatalf("reset: %v", s.spanDur)
 	}
@@ -97,7 +97,7 @@ func TestSliderVelocityFromInheritedPoint(t *testing.T) {
 func TestShortSliderEndIsAtTheMiddle(t *testing.T) {
 	bm := sliderMap(1)
 	bm.HitObjects[0].PixelLength = 5 // 50 ms: the middle is later than end - 36
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1025) > 1e-6 {
 		t.Fatalf("%+v", tail)
 	}
@@ -241,19 +241,19 @@ func TestNoTickRightAtTheEnd(t *testing.T) {
 	// 51 px: the tick at 50 px is within 10 ms (1 px) of the end, so it is left out.
 	bm := sliderMap(1)
 	bm.HitObjects[0].PixelLength = 51
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	if len(s.elements) != 2 {
 		t.Fatalf("%+v", s.elements)
 	}
 	bm.HitObjects[0].PixelLength = 52
-	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
+	s = newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false)
 	if len(s.elements) != 3 {
 		t.Fatalf("%+v", s.elements)
 	}
 }
 
 // A lost ball is not followed again from far away: it needs the cursor within one
-// radius, while a followed ball keeps being followed up to 2.4 radii.
+// radius, while a followed ball keeps being followed up to 2.3 radii.
 func TestFollowIsGotBackOnlyFromOneRadius(t *testing.T) {
 	bm := sliderMap(1)
 	r := 54.4 - 4.48*float64(bm.CircleSize)
@@ -307,17 +307,5 @@ func TestSliderHeadExpiresWithTheSlider(t *testing.T) {
 	}
 	if j.Hits[0].Result != Miss {
 		t.Fatalf("head: %+v", j.Hits[0])
-	}
-}
-
-// With HT (rate 0.75) the end of the slider is judged 3 ms later than at the
-// normal speed (33 ms before its end instead of 36).
-func TestSliderEndDependsOnRate(t *testing.T) {
-	bm := sliderMap(1)
-	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 0.75)
-	plain := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
-	got := s.elements[len(s.elements)-1].time - plain.elements[len(plain.elements)-1].time
-	if math.Abs(got-3) > 1e-6 {
-		t.Fatalf("the end is %v ms later than at the normal speed, want 3", got)
 	}
 }

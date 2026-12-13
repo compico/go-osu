@@ -16,10 +16,13 @@ import (
 // and a miss when none is.
 //
 // Rules taken from the game: a tick is not placed within 10 ms of the end of
-// a span, the end is judged tailOffset ms before the end of the slider (but not
-// before the middle of it), and the follow circle is 2.4 times the circle.
+// a span, the end is judged 36 ms before the end of the slider (but not before
+// the middle of it), and the follow circle is followScale times the circle.
+//
+// followScale is found from replays: they fit values from 2.25 to 2.32 (2.2
+// and 2.35 do not), not the 2.4 of the follow circle that is drawn.
 const (
-	followScale    = 2.4
+	followScale    = 2.3
 	lastTickOffset = 36
 	tickEndMargin  = 10
 )
@@ -121,18 +124,7 @@ func pathOf(ho osu.HitObject) []vector2d.Vector2dd {
 	}
 }
 
-// tailOffset is how many ms before the end of the slider its end is judged.
-// It is found from replays, not taken from a source: at the normal speed the
-// replays fit any value from 36 to 39 ms, the replay with HT fits only 32.5 to
-// 33.4 ms of the map. The line through 36 at rate 1 and 33 at rate 0.75 is
-// taken; DT (42 ms) is not checked yet.
-func tailOffset(rate float64) float64 {
-	return lastTickOffset + 12*(rate-1)
-}
-
-// newSlider builds the slider; rate is the clock rate of the mods, it scales the
-// time of the end.
-func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bool, rate float64) *slider {
+func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bool) *slider {
 	beat, sv := timingAt(states, float64(ho.Time))
 	scoring := 100 * bm.SliderMultiplier * sv // pixels per beat
 	s := &slider{start: float64(ho.Time), spans: max(ho.Repeat, 1), flipY: flipY}
@@ -169,7 +161,7 @@ func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bo
 		}
 	}
 	total := s.spanDur * float64(s.spans)
-	s.elements = append(s.elements, element{s.start + math.Max(total/2, total-tailOffset(rate)), PartTail})
+	s.elements = append(s.elements, element{s.start + math.Max(total/2, total-lastTickOffset), PartTail})
 	return s
 }
 
