@@ -8,8 +8,8 @@
 //
 // Rules that were taken from the game and may differ in details (they are the
 // first thing to check when a result does not match):
-//   - the windows are 80-6*OD (300), 140-8*OD (100) and 200-10*OD (50) ms,
-//     scaled by the clock rate, with OD changed by EZ (x0.5) and HR (x1.4);
+//   - the windows are 80-6*OD (300), 140-8*OD (100) and 200-10*OD (50) ms of
+//     the map (not scaled by the clock rate), with OD changed by EZ (x0.5) and HR (x1.4);
 //   - a click hits an object when the cursor, at the frame of the click, is
 //     within the radius 54.4-4.48*CS (CS changed by EZ and HR) of it;
 //   - a click is only for the first object that is not judged (note lock): a
@@ -124,9 +124,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		stack:  stack,
 		Radius: 54.4 - 4.48*cs,
 		// The game cuts the windows to whole milliseconds before it uses them.
-		Window300: math.Floor(80-6*od) * rate,
-		Window100: math.Floor(140-8*od) * rate,
-		Window50:  math.Floor(200-10*od) * rate,
+		// They are in ms of the map, the clock rate does not change them (with DT
+		// the same window is shorter in real time, which is what the OD shown by
+		// the game under DT tells).
+		Window300: math.Floor(80 - 6*od),
+		Window100: math.Floor(140 - 8*od),
+		Window50:  math.Floor(200 - 10*od),
 	}
 
 	type object struct {
@@ -134,7 +137,10 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		slider bool
 		time   float64
 		x, y   float64
+		// until is the time after which the object is not hittable any more.
+		until float64
 	}
+	states0 := timingStates(bm.TimingPoints)
 	var pending []object
 	for i := range bm.HitObjects {
 		ho := &bm.HitObjects[i]
@@ -145,7 +151,13 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		if mods&osu.HR != 0 {
 			y = 384 - y
 		}
-		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X + stack[i], y})
+		until := float64(ho.Time) + j.Window50
+		if ho.Type.IsHitSlider() {
+			if sl := newSlider(bm, states0, *ho, false); sl != nil && sl.end() < until {
+				until = sl.end()
+			}
+		}
+		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X + stack[i], y, until})
 	}
 
 	record := func(o object, res Result, clicked bool, f replay.Frame, dist float64) {
@@ -174,7 +186,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			t := float64(f.Time)
 
 			// An object whose window has passed is a miss.
-			for len(pending) > 0 && pending[0].time+j.Window50 < t {
+			for len(pending) > 0 && pending[0].until < t {
 				record(pending[0], Miss, false, f, 0)
 				pending = pending[1:]
 			}
@@ -182,7 +194,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			for k, o := range pending {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
-				if dt >= -j.Window50 && dt <= j.Window50 {
+				if dt >= -j.Window50 && t <= o.until {
 					if dist > j.Radius {
 						break // it is not hit, so it locks the rest until its window has passed
 					}
