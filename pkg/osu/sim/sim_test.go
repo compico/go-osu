@@ -160,10 +160,13 @@ func TestMods(t *testing.T) {
 	if Judge(m, 0, click(1000, 100, 284)).Hits[0].Result != Miss {
 		t.Fatal("no flip without HR")
 	}
-	// DT: windows are 1.5 times longer in map time, errors are in game time.
-	dt := Judge(m, osu.DT, click(1060, 100, 100))
-	if dt.Hits[0].Result != Great || dt.Hits[0].Error != 40 {
+	// DT: the windows stay the same in map time, errors are in game time.
+	dt := Judge(m, osu.DT, click(1030, 100, 100))
+	if dt.Hits[0].Result != Great || dt.Hits[0].Error != 20 {
 		t.Fatalf("DT: %+v", dt.Hits)
+	}
+	if Judge(m, osu.DT, click(1060, 100, 100)).Hits[0].Result == Great {
+		t.Fatal("DT: window must not be scaled by the rate")
 	}
 	ez := Judge(m, osu.EZ, nil)
 	if math.Abs(ez.Window50-(200-10*2.5)) > 1e-9 {

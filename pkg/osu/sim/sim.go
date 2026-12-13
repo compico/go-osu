@@ -8,8 +8,8 @@
 //
 // Rules that were taken from the game and may differ in details (they are the
 // first thing to check when a result does not match):
-//   - the windows are 80-6*OD (300), 140-8*OD (100) and 200-10*OD (50) ms,
-//     scaled by the clock rate, with OD changed by EZ (x0.5) and HR (x1.4);
+//   - the windows are 80-6*OD (300), 140-8*OD (100) and 200-10*OD (50) ms of
+//     the map (not scaled by the clock rate), with OD changed by EZ (x0.5) and HR (x1.4);
 //   - a click hits an object when the cursor, at the frame of the click, is
 //     within the radius 54.4-4.48*CS (CS changed by EZ and HR) of it;
 //   - a click is only for the first object that is not judged (note lock): a
@@ -124,9 +124,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		stack:  stack,
 		Radius: 54.4 - 4.48*cs,
 		// The game cuts the windows to whole milliseconds before it uses them.
-		Window300: math.Floor(80-6*od) * rate,
-		Window100: math.Floor(140-8*od) * rate,
-		Window50:  math.Floor(200-10*od) * rate,
+		// They are in ms of the map, the clock rate does not change them (with DT
+		// the same window is shorter in real time, which is what the OD shown by
+		// the game under DT tells).
+		Window300: math.Floor(80 - 6*od),
+		Window100: math.Floor(140 - 8*od),
+		Window50:  math.Floor(200 - 10*od),
 	}
 
 	type object struct {
