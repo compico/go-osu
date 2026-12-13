@@ -101,6 +101,7 @@ type slider struct {
 	spans    int
 	path     []vector2d.Vector2dd // equidistant points along the slider
 	flipY    bool
+	offset   float64 // how far the game moves the slider because of a stack (x and y, before the flip)
 	elements []element
 }
 
@@ -188,6 +189,8 @@ func (s *slider) ballAt(t float64) vector2d.Vector2dd {
 			pos = vector2d.Vector2dd{X: a.X + (b.X-a.X)*frac, Y: a.Y + (b.Y-a.Y)*frac}
 		}
 	}
+	pos.X += s.offset
+	pos.Y += s.offset
 	if s.flipY {
 		pos.Y = 384 - pos.Y
 	}
