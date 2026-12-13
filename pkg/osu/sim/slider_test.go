@@ -44,10 +44,10 @@ func follow(bm *osu.Beatmap, until int32) []replay.Frame {
 func TestSliderElements(t *testing.T) {
 	bm := sliderMap(1)
 	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
-	// head, one tick at 50 px (a tick at 100 px is at the end), the end at 36 ms before.
+	// head, one tick at 50 px (a tick at 100 px is at the end), the end at 44 ms before.
 	var got []element
 	got = append(got, s.elements...)
-	want := []element{{1000, PartHead}, {1500, PartTick}, {1964, PartTail}}
+	want := []element{{1000, PartHead}, {1500, PartTick}, {1956, PartTail}}
 	if len(got) != len(want) {
 		t.Fatalf("%+v", got)
 	}
@@ -67,7 +67,7 @@ func TestSliderElements(t *testing.T) {
 		times = append(times, e.time)
 	}
 	wantKinds := []Part{PartHead, PartTick, PartRepeat, PartTick, PartTail}
-	wantTimes := []float64{1000, 1500, 2000, 2500, 2964}
+	wantTimes := []float64{1000, 1500, 2000, 2500, 2956}
 	for i := range wantKinds {
 		if kinds[i] != wantKinds[i] || math.Abs(times[i]-wantTimes[i]) > 1e-6 {
 			t.Fatalf("%v %v", kinds, times)
@@ -82,8 +82,8 @@ func TestSliderVelocityFromInheritedPoint(t *testing.T) {
 	if math.Abs(s.spanDur-500) > 1e-9 {
 		t.Fatalf("span %v", s.spanDur)
 	}
-	// A short slider of 100 ms: the end is 36 ms before its end, the middle is 50 ms.
-	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1464) > 1e-6 {
+	// A short slider of 100 ms: the end is 44 ms before its end, the middle is 50 ms.
+	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1456) > 1e-6 {
 		t.Fatalf("%+v", tail)
 	}
 	// An uninherited point puts the velocity back to 1.
@@ -96,7 +96,7 @@ func TestSliderVelocityFromInheritedPoint(t *testing.T) {
 
 func TestShortSliderEndIsAtTheMiddle(t *testing.T) {
 	bm := sliderMap(1)
-	bm.HitObjects[0].PixelLength = 5 // 50 ms: the middle is later than end - 36
+	bm.HitObjects[0].PixelLength = 5 // 50 ms: the middle is later than end - 44
 	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
 	if tail := s.elements[len(s.elements)-1]; math.Abs(tail.time-1025) > 1e-6 {
 		t.Fatalf("%+v", tail)
@@ -310,14 +310,14 @@ func TestSliderHeadExpiresWithTheSlider(t *testing.T) {
 	}
 }
 
-// With HT (rate 0.75) the end of the slider is judged 3 ms later than at the
-// normal speed (33 ms before its end instead of 36).
-func TestSliderEndDependsOnRate(t *testing.T) {
+// The end is 44 ms of the real time before the end of the slider: with HT
+// (rate 0.75) it is 33 ms of the map.
+func TestSliderEndScalesWithRate(t *testing.T) {
 	bm := sliderMap(1)
 	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 0.75)
 	plain := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], false, 1)
 	got := s.elements[len(s.elements)-1].time - plain.elements[len(plain.elements)-1].time
-	if math.Abs(got-3) > 1e-6 {
-		t.Fatalf("the end is %v ms later than at the normal speed, want 3", got)
+	if math.Abs(got-11) > 1e-6 {
+		t.Fatalf("the end is %v ms later than at the normal speed, want 11", got)
 	}
 }
