@@ -321,25 +321,25 @@ func (md *MapData) bakeSliderData() {
 		if h.Type.IsHitSlider() {
 			switch h.CurveType {
 			case osu.BezierCurve:
-				slider := NewSlider(&h, false)
+				slider := osu.NewSlider(&h, false)
 				md.Map.HitObjects[k].LerpPoints = slider.Curve
 				md.Map.HitObjects[k].Ncurve = slider.Ncurve
 
 				break
 			case osu.PerfectCurve:
 				if len(h.Curves) == 2 {
-					circle := NewCircumscribedCircle(&h)
+					circle := osu.NewCircumscribedCircle(&h)
 					md.Map.HitObjects[k].LerpPoints = circle.Curve
 					md.Map.HitObjects[k].Ncurve = circle.Ncurve
 				} else {
-					slider := NewSlider(&h, false)
+					slider := osu.NewSlider(&h, false)
 					md.Map.HitObjects[k].LerpPoints = slider.Curve
 					md.Map.HitObjects[k].Ncurve = slider.Ncurve
 				}
 
 				break
 			case osu.LinearCurve, osu.CatmullCurve:
-				slider := NewSlider(&h, true)
+				slider := osu.NewSlider(&h, true)
 				md.Map.HitObjects[k].LerpPoints = slider.Curve
 				md.Map.HitObjects[k].Ncurve = slider.Ncurve
 

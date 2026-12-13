@@ -6,7 +6,6 @@ import (
 
 	"github.com/compico/go-osu/pkg/osu"
 	"github.com/compico/go-osu/pkg/osu/replay"
-	"github.com/compico/go-osu/pkg/osu/skills"
 	"github.com/compico/go-osu/pkg/vector2d"
 )
 
@@ -112,13 +111,13 @@ func pathOf(ho osu.HitObject) []vector2d.Vector2dd {
 	switch ho.CurveType {
 	case osu.PerfectCurve:
 		if len(ho.Curves) == 2 {
-			return skills.NewCircumscribedCircle(&ho).Curve
+			return osu.NewCircumscribedCircle(&ho).Curve
 		}
-		return skills.NewSlider(&ho, false).Curve
+		return osu.NewSlider(&ho, false).Curve
 	case osu.LinearCurve, osu.CatmullCurve:
-		return skills.NewSlider(&ho, true).Curve
+		return osu.NewSlider(&ho, true).Curve
 	default:
-		return skills.NewSlider(&ho, false).Curve
+		return osu.NewSlider(&ho, false).Curve
 	}
 }
 

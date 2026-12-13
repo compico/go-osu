@@ -1,9 +1,8 @@
-package skills
+package osu
 
 import (
 	"math"
 
-	"github.com/compico/go-osu/pkg/osu"
 	"github.com/compico/go-osu/pkg/vector2d"
 )
 
@@ -12,7 +11,7 @@ type CircumscribedCircle struct {
 	Ncurve int
 }
 
-func NewCircumscribedCircle(hitObject *osu.HitObject) *CircumscribedCircle {
+func NewCircumscribedCircle(hitObject *HitObject) *CircumscribedCircle {
 	cc := &CircumscribedCircle{}
 	if !isValidSliderPixelLength(hitObject.PixelLength) {
 		cc.Curve = []vector2d.Vector2dd{hitObject.Pos}
