@@ -251,3 +251,45 @@ func TestNoTickRightAtTheEnd(t *testing.T) {
 		t.Fatalf("%+v", s.elements)
 	}
 }
+
+// A lost ball is not followed again from far away: it needs the cursor within one
+// radius, while a followed ball keeps being followed up to 2.4 radii.
+func TestFollowIsGotBackOnlyFromOneRadius(t *testing.T) {
+	bm := sliderMap(1)
+	r := 54.4 - 4.48*float64(bm.CircleSize)
+	// The cursor is 2 radii above the ball all the time: it is out at the start
+	// (one radius is needed), so nothing is followed.
+	frames := follow(bm, 2100)
+	for i := range frames {
+		frames[i].Y -= float32(2 * r)
+	}
+	j := Judge(bm, 0, frames)
+	if h := j.Hits[0]; h.PartsHit != 0 {
+		t.Fatalf("far from the start: %+v", h)
+	}
+	// Inside at the start, then 2 radii away: still followed.
+	frames = follow(bm, 2100)
+	for i := range frames {
+		if frames[i].Time > 1100 {
+			frames[i].Y -= float32(2 * r)
+		}
+	}
+	j = Judge(bm, 0, frames)
+	if h := j.Hits[0]; h.PartsHit != h.Parts {
+		t.Fatalf("followed: %+v", h)
+	}
+	// Lost for a moment (far away), then back at 2 radii: not got back.
+	frames = follow(bm, 2100)
+	for i := range frames {
+		switch {
+		case frames[i].Time > 1300 && frames[i].Time < 1400:
+			frames[i].Y -= float32(5 * r)
+		case frames[i].Time >= 1400:
+			frames[i].Y -= float32(2 * r)
+		}
+	}
+	j = Judge(bm, 0, frames)
+	if h := j.Hits[0]; h.PartsHit != 1 {
+		t.Fatalf("lost: %+v", h)
+	}
+}

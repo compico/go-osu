@@ -230,14 +230,42 @@ func (tr track) at(t float64) (x, y float64, keys replay.Keys, ok bool) {
 	return float64(a.X) + k*float64(b.X-a.X), float64(a.Y) + k*float64(b.Y-a.Y), a.Keys, true
 }
 
-// tracking reports whether a key is held and the cursor is on the ball at t.
-func (s *slider) tracking(tr track, t, radius float64) bool {
-	x, y, keys, ok := tr.at(t)
-	if !ok || keys&(replay.M1|replay.M2|replay.K1|replay.K2) == 0 {
-		return false
+// followed tells for the times of the elements whether the ball is followed.
+// The state is carried over the frames of the replay: while a key is held the
+// follow is kept as long as the cursor is within followScale radii of the ball;
+// when it was lost, it is got back only when the cursor is within one radius.
+func (s *slider) followed(tr track, times []float64, radius float64) []bool {
+	out := make([]bool, len(times))
+	if len(times) == 0 {
+		return out
 	}
-	ball := s.ballAt(t)
-	return math.Hypot(x-ball.X, y-ball.Y) <= radius*followScale
+	last := times[len(times)-1]
+	// The moments to look at: the start, the frames of the slider, the elements.
+	moments := []float64{s.start}
+	f := tr.frames
+	for i := sort.Search(len(f), func(i int) bool { return float64(f[i].Time) > s.start }); i < len(f) && float64(f[i].Time) <= last; i++ {
+		moments = append(moments, float64(f[i].Time))
+	}
+	moments = append(moments, times...)
+	sort.Float64s(moments)
+
+	tracking := false
+	k := 0
+	for _, t := range moments {
+		x, y, keys, ok := tr.at(t)
+		held := ok && keys&(replay.M1|replay.M2|replay.K1|replay.K2) != 0
+		r := radius
+		if tracking {
+			r *= followScale
+		}
+		ball := s.ballAt(t)
+		tracking = held && math.Hypot(x-ball.X, y-ball.Y) <= r
+		for k < len(times) && times[k] <= t {
+			out[k] = tracking
+			k++
+		}
+	}
+	return out
 }
 
 // resultOf is the result of a slider that has hit parts of total.
