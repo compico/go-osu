@@ -16,11 +16,16 @@ import (
 // and a miss when none is.
 //
 // Rules taken from the game: a tick is not placed within 10 ms of the end of
-// a span, the end is judged 36 ms before the end of the slider (but not before
-// the middle of it), and the follow circle is 2.4 times the circle.
+// a span, the end is judged lastTickOffset ms before the end of the slider (but
+// not before the middle of it), and the follow circle is 2.4 times the circle.
+//
+// lastTickOffset is found from replays, not taken from a source: every replay
+// at the normal speed fits any value from 36 to 44 ms (47 and more do not), and
+// the replay with HT fits only 33 ms, which is 44 * 0.75; so the offset is 44 ms
+// of the real time, that is 44 * rate of the map time.
 const (
 	followScale    = 2.4
-	lastTickOffset = 36
+	lastTickOffset = 44
 	tickEndMargin  = 10
 )
 
@@ -121,7 +126,9 @@ func pathOf(ho osu.HitObject) []vector2d.Vector2dd {
 	}
 }
 
-func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bool) *slider {
+// newSlider builds the slider; rate is the clock rate of the mods, it scales the
+// time of the end.
+func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bool, rate float64) *slider {
 	beat, sv := timingAt(states, float64(ho.Time))
 	scoring := 100 * bm.SliderMultiplier * sv // pixels per beat
 	s := &slider{start: float64(ho.Time), spans: max(ho.Repeat, 1), flipY: flipY}
@@ -158,7 +165,7 @@ func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bo
 		}
 	}
 	total := s.spanDur * float64(s.spans)
-	s.elements = append(s.elements, element{s.start + math.Max(total/2, total-lastTickOffset), PartTail})
+	s.elements = append(s.elements, element{s.start + math.Max(total/2, total-lastTickOffset*rate), PartTail})
 	return s
 }
 

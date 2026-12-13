@@ -47,7 +47,7 @@ func stackOffsets(bm *osu.Beatmap, states []timingState, cs, ar float64) []float
 			end[i] = float64(ho.EndTime)
 		case ho.Type.IsHitSlider():
 			slider[i] = true
-			if s := newSlider(bm, states, ho, false); s != nil {
+			if s := newSlider(bm, states, ho, false, 1); s != nil {
 				end[i] = s.end()
 				last := s.path[len(s.path)-1]
 				if s.spans%2 == 0 {
