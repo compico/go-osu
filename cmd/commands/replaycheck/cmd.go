@@ -133,27 +133,41 @@ func printHeader(opts replaycheck.Options) {
 	fmt.Println()
 }
 
+// isTerminal tells whether f is a terminal, where a progress bar can be redrawn.
+func isTerminal(f *os.File) bool {
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
 // checkAll checks every replay of dataR and stops at the first difference.
 func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
-	list, left, err := replaycheck.Candidates(dataR, lookup)
+	tty := isTerminal(os.Stderr)
+
+	scan := replaycheck.NewProgress(os.Stderr, tty, "scan")
+	list, left, err := replaycheck.Candidates(dataR, lookup, func(done, total int) { scan.Update(done, total, "") })
+	scan.Done()
 	if err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
-	var ok, spinners int
+	fmt.Fprintf(os.Stderr, "%d replays to check (%d of Data/r are not checkable: no .osg, no beatmap in the library or not osu!standard)\n", len(list), left)
+
+	bar := replaycheck.NewProgress(os.Stderr, tty, "check")
+	var ok, skipped int
 	for i, o := range list {
+		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d | %s", ok, skipped, filepath.Base(o.Replay)))
 		v, err := replaycheck.Check(o)
 		if err != nil {
+			bar.Done()
 			return fmt.Errorf("replay-check: %s: %w", filepath.Base(o.Replay), err)
 		}
 		switch {
 		case v.Skipped != "":
-			spinners++
-			fmt.Printf("[%d/%d] skip %s: %s\n", i+1, len(list), filepath.Base(o.Replay), v.Skipped)
+			skipped++
 		case len(v.Diffs) == 0:
 			ok++
-			fmt.Printf("[%d/%d] ok   %s\n", i+1, len(list), filepath.Base(o.Replay))
 		default:
-			fmt.Printf("[%d/%d] DIFF %s\n", i+1, len(list), filepath.Base(o.Replay))
+			bar.Done()
+			fmt.Printf("DIFF %s (%d of %d)\n", filepath.Base(o.Replay), i+1, len(list))
 			for _, d := range v.Diffs {
 				fmt.Println("  " + d)
 			}
@@ -166,7 +180,8 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 			return fmt.Errorf("replay-check: the simulation differs from the game on %s (%d replays were fine before it)", filepath.Base(o.Replay), ok)
 		}
 	}
-	fmt.Printf("\nchecked %d replays: %d match the game, %d skipped; %d more replays of Data/r are not checkable (no .osg, no beatmap in the library, or not osu!standard)\n",
-		len(list), ok, spinners, left)
+	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d", ok, skipped))
+	bar.Done()
+	fmt.Printf("checked %d replays: %d match the game, %d skipped (maps with spinners or another version of the map)\n", len(list), ok, skipped)
 	return nil
 }

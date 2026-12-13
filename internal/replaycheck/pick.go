@@ -20,14 +20,19 @@ type Lookup func(md5 string) (path string, ok bool, err error)
 // has an .osu file (found by lookup), an .osg next to it, and is an
 // osu!standard play. They are sorted by name, so the order is the same on every
 // run. Skipped counts the replays that were left out.
-func Candidates(dataR string, lookup Lookup) (list []Options, skipped int, err error) {
+//
+// progress, when it is not nil, is called with the number of files looked at so far.
+func Candidates(dataR string, lookup Lookup, progress func(done, total int)) (list []Options, skipped int, err error) {
 	files, err := filepath.Glob(filepath.Join(dataR, "*.osr"))
 	if err != nil {
 		return nil, 0, err
 	}
 	sort.Strings(files)
 
-	for _, f := range files {
+	for i, f := range files {
+		if progress != nil {
+			progress(i, len(files))
+		}
 		base := strings.TrimSuffix(f, filepath.Ext(f))
 		osgPath := base + ".osg"
 		if _, err := os.Stat(osgPath); err != nil {
@@ -53,6 +58,9 @@ func Candidates(dataR string, lookup Lookup) (list []Options, skipped int, err e
 			continue
 		}
 		list = append(list, Options{Replay: f, Map: mapPath, OSG: osgPath})
+	}
+	if progress != nil {
+		progress(len(files), len(files))
 	}
 	if len(list) == 0 {
 		return nil, skipped, fmt.Errorf("no replay in %s can be checked (%d replays skipped: no .osg, no beatmap in the library or not osu!standard): %w",
