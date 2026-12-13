@@ -253,7 +253,7 @@ func TestNoTickRightAtTheEnd(t *testing.T) {
 }
 
 // A lost ball is not followed again from far away: it needs the cursor within one
-// radius, while a followed ball keeps being followed up to 2.4 radii.
+// radius, while a followed ball keeps being followed up to 2.3 radii.
 func TestFollowIsGotBackOnlyFromOneRadius(t *testing.T) {
 	bm := sliderMap(1)
 	r := 54.4 - 4.48*float64(bm.CircleSize)
