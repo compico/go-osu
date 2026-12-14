@@ -19,6 +19,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/compico/go-osu/cmd/commands"
 	appcfg "github.com/compico/go-osu/internal/config"
@@ -38,7 +40,7 @@ func init() {
 		&cli.StringFlag{Name: "db", Usage: "path to the SQLite file (default: from the config)"},
 		&cli.BoolFlag{Name: "verbose", Usage: "list every hit"},
 		&cli.StringFlag{Name: "out", Value: "replay-check-out", Usage: "without --replay: the folder where every replay that differs from the game is collected (.osr, .osg, .osu and check.txt), and the archive <folder>.zip of it"},
-		&cli.IntFlag{Name: "limit", Usage: "without --replay: stop after this many differing replays (0: go through all)"},
+		&cli.IntFlag{Name: "limit", Value: 20, Usage: "without --replay: how many of the replays that differ are collected, the ones nearest to the game first (0: all)"},
 	)
 
 	commands.Append(&cli.Command{
@@ -143,10 +145,23 @@ func isTerminal(f *os.File) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-// checkAll checks every replay of dataR. Each one that differs from the game is
-// collected into outDir (see replaycheck.Collect), and at the end outDir is
-// also packed into outDir.zip. It stops after limit differing replays when
-// limit is above zero.
+// result is what checkAll found out about one replay that differs from the game
+// or cannot be checked.
+type result struct {
+	opts   replaycheck.Options
+	diffs  []string
+	size   int  // the distance from the game, see replaycheck.Verdict
+	failed bool // it could not be checked, diffs has the error
+}
+
+// checkAll checks every replay of dataR and collects the ones that differ from
+// the game into outDir (see replaycheck.Collect), and outDir into outDir.zip.
+//
+// A replay that is a few objects away from the game is the best one to find the
+// cause of a difference by, and the ones that are far off are mostly one and the
+// same problem many times. So only the limit nearest ones are collected (all
+// when limit is 0), and from the ones that could not be checked one for every
+// kind of error. summary.txt in outDir lists all that differ.
 func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int) error {
 	tty := isTerminal(os.Stderr)
 
@@ -159,50 +174,85 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 	fmt.Fprintf(os.Stderr, "%d replays to check (%d of Data/r are not checkable: no .osg, no beatmap in the library or not osu!standard)\n", len(list), left)
 
 	bar := replaycheck.NewProgress(os.Stderr, tty, "check")
-	var ok, skipped, differ, failed int
+	var ok, skipped int
+	var found []result
 	for i, o := range list {
-		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d, differ %d | %s", ok, skipped, differ, filepath.Base(o.Replay)))
+		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d, differ %d | %s", ok, skipped, len(found), filepath.Base(o.Replay)))
 		v, err := replaycheck.Check(o)
-		if err != nil {
-			// A replay that cannot be checked is collected too, with the
-			// error in check.txt.
-			v = replaycheck.Verdict{Diffs: []string{"ERROR: " + err.Error()}}
-		}
 		switch {
+		case err != nil:
+			found = append(found, result{opts: o, diffs: []string{"ERROR: " + err.Error()}, failed: true})
 		case v.Skipped != "":
 			skipped++
 		case len(v.Diffs) == 0:
 			ok++
 		default:
-			differ++
-			if err != nil {
-				failed++
-			}
-			dir, err := replaycheck.Collect(o, outDir, v.Diffs)
-			if err != nil {
-				bar.Done()
-				return fmt.Errorf("replay-check: collect %s: %w", filepath.Base(o.Replay), err)
-			}
-			bar.Done()
-			fmt.Printf("DIFF %s (%d of %d) -> %s\n", filepath.Base(o.Replay), i+1, len(list), dir)
-			for _, d := range v.Diffs {
-				fmt.Println("  " + d)
-			}
-		}
-		if limit > 0 && differ >= limit {
-			break
+			found = append(found, result{opts: o, diffs: v.Diffs, size: v.Size})
 		}
 	}
-	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, differ))
+	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, len(found)))
 	bar.Done()
-	fmt.Printf("checked %d replays: %d match the game, %d differ (%d of them could not be checked, the error is in check.txt), %d skipped (another version of the map)\n", ok+differ+skipped, ok, differ, failed, skipped)
-	if differ == 0 {
+
+	var failed int
+	for _, r := range found {
+		if r.failed {
+			failed++
+		}
+	}
+	fmt.Printf("checked %d replays: %d match the game, %d differ, %d could not be checked, %d skipped (another version of the map)\n",
+		ok+len(found)+skipped, ok, len(found)-failed, failed, skipped)
+	if len(found) == 0 {
 		return nil
 	}
+
+	sort.SliceStable(found, func(i, j int) bool {
+		if found[i].failed != found[j].failed {
+			return !found[i].failed
+		}
+		return found[i].size < found[j].size
+	})
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	summary, err := os.Create(filepath.Join(outDir, "summary.txt"))
+	if err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	defer summary.Close()
+	fmt.Fprintln(summary, "replays that differ from the game, the nearest first; * marks the collected ones")
+
+	var collected int
+	seenErrors := map[string]bool{}
+	for _, r := range found {
+		take := false
+		if r.failed {
+			// one for every kind of error: the file name of the replay is not in it
+			kind := strings.ReplaceAll(r.diffs[0], filepath.Base(r.opts.Replay), "")
+			take = !seenErrors[kind]
+			seenErrors[kind] = true
+		} else {
+			take = limit == 0 || collected < limit
+			if take {
+				collected++
+			}
+		}
+		mark := " "
+		if take {
+			mark = "*"
+			if _, err := replaycheck.Collect(r.opts, outDir, r.diffs); err != nil {
+				return fmt.Errorf("replay-check: collect %s: %w", filepath.Base(r.opts.Replay), err)
+			}
+		}
+		fmt.Fprintf(summary, "%s %s size %d: %s\n", mark, filepath.Base(r.opts.Replay), r.size, strings.Join(r.diffs, "; "))
+	}
+	if err := summary.Close(); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+
 	zipPath := filepath.Clean(outDir) + ".zip"
 	if err := replaycheck.Zip(outDir, zipPath); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
-	fmt.Printf("the replays that differ are in %s and in %s\n", outDir, zipPath)
-	return fmt.Errorf("replay-check: the simulation differs from the game on %d replays", differ)
+	fmt.Printf("collected %d of %d in %s and %s; the list of all is in summary.txt there\n", collected+len(seenErrors), len(found), outDir, zipPath)
+	return fmt.Errorf("replay-check: the simulation differs from the game on %d replays", len(found))
 }

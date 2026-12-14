@@ -69,6 +69,9 @@ type Verdict struct {
 	// Diffs are the differences between the simulation and the game; empty
 	// when they agree.
 	Diffs []string
+	// Size is how far the simulation is from the game: the sum of the
+	// differences of the counts of 300, 100, 50 and misses.
+	Size int
 }
 
 // Check simulates the replay and compares the result with what the game wrote
@@ -81,7 +84,9 @@ func Check(o Options) (Verdict, error) {
 	if got := md5hex(raw); got != rp.BeatmapMD5 {
 		return Verdict{Skipped: "the beatmap is another version (md5 differs)"}, nil
 	}
-	return Verdict{Diffs: diffs(sim.Judge(bm, rp.Mods, rp.Frames).Counts(), rp)}, nil
+	c := sim.Judge(bm, rp.Mods, rp.Frames).Counts()
+	size := abs(c.Great-int(rp.Count300)) + abs(c.Ok-int(rp.Count100)) + abs(c.Meh-int(rp.Count50)) + abs(c.Miss-int(rp.CountMiss))
+	return Verdict{Diffs: diffs(c, rp), Size: size}, nil
 }
 
 func diffs(c sim.Counts, rp *replay.Replay) []string {
