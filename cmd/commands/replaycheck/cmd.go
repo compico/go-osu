@@ -2,10 +2,12 @@
 // its beatmap and prints the result next to what the game wrote down, to see
 // where they differ.
 //
-// Without flags it goes through all replays of the Data/r folder of the game
+// Without --replay it goes through all replays of the Data/r folder of the game
 // that are osu!standard plays with an .osg next to them and a beatmap in the
-// library, until the simulation differs from the game on one of them: that one
-// is reported in full and the command fails. When there is no difference, it
+// library. Each one where the simulation differs from the game is collected
+// into the --out folder (default replay-check-out): its .osr, .osg, .osu and
+// check.txt with the full report, and the folder is packed into <folder>.zip,
+// ready to be sent. The command then fails; when there is no difference, it
 // succeeds.
 package replaycheck
 
@@ -35,6 +37,8 @@ func init() {
 		&cli.StringFlag{Name: "osu", Usage: "the osu! folder (default: from the config, or detected)"},
 		&cli.StringFlag{Name: "db", Usage: "path to the SQLite file (default: from the config)"},
 		&cli.BoolFlag{Name: "verbose", Usage: "list every hit"},
+		&cli.StringFlag{Name: "out", Value: "replay-check-out", Usage: "without --replay: the folder where every replay that differs from the game is collected (.osr, .osg, .osu and check.txt), and the archive <folder>.zip of it"},
+		&cli.IntFlag{Name: "limit", Usage: "without --replay: stop after this many differing replays (0: go through all)"},
 	)
 
 	commands.Append(&cli.Command{
@@ -96,7 +100,7 @@ func run(ctx context.Context, c *cli.Command) error {
 		if c.String("map") != "" || c.String("osg") != "" {
 			return errors.New("replay-check: --map and --osg need --replay")
 		}
-		return checkAll(dataR, lookup, c.Bool("verbose"))
+		return checkAll(dataR, lookup, c.String("out"), c.Int("limit"))
 	} else {
 		opts.Replay = r
 		base := r[:len(r)-len(filepath.Ext(r))]
@@ -139,8 +143,11 @@ func isTerminal(f *os.File) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-// checkAll checks every replay of dataR and stops at the first difference.
-func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
+// checkAll checks every replay of dataR. Each one that differs from the game is
+// collected into outDir (see replaycheck.Collect), and at the end outDir is
+// also packed into outDir.zip. It stops after limit differing replays when
+// limit is above zero.
+func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int) error {
 	tty := isTerminal(os.Stderr)
 
 	scan := replaycheck.NewProgress(os.Stderr, tty, "scan")
@@ -152,9 +159,9 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 	fmt.Fprintf(os.Stderr, "%d replays to check (%d of Data/r are not checkable: no .osg, no beatmap in the library or not osu!standard)\n", len(list), left)
 
 	bar := replaycheck.NewProgress(os.Stderr, tty, "check")
-	var ok, skipped int
+	var ok, skipped, differ int
 	for i, o := range list {
-		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d | %s", ok, skipped, filepath.Base(o.Replay)))
+		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d, differ %d | %s", ok, skipped, differ, filepath.Base(o.Replay)))
 		v, err := replaycheck.Check(o)
 		if err != nil {
 			bar.Done()
@@ -166,22 +173,32 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 		case len(v.Diffs) == 0:
 			ok++
 		default:
+			differ++
+			dir, err := replaycheck.Collect(o, outDir, v.Diffs)
+			if err != nil {
+				bar.Done()
+				return fmt.Errorf("replay-check: collect %s: %w", filepath.Base(o.Replay), err)
+			}
 			bar.Done()
-			fmt.Printf("DIFF %s (%d of %d)\n", filepath.Base(o.Replay), i+1, len(list))
+			fmt.Printf("DIFF %s (%d of %d) -> %s\n", filepath.Base(o.Replay), i+1, len(list), dir)
 			for _, d := range v.Diffs {
 				fmt.Println("  " + d)
 			}
-			fmt.Println()
-			o.Verbose = verbose
-			printHeader(o)
-			if err := replaycheck.Run(o, os.Stdout); err != nil {
-				return err
-			}
-			return fmt.Errorf("replay-check: the simulation differs from the game on %s (%d replays were fine before it)", filepath.Base(o.Replay), ok)
+		}
+		if limit > 0 && differ >= limit {
+			break
 		}
 	}
-	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d", ok, skipped))
+	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, differ))
 	bar.Done()
-	fmt.Printf("checked %d replays: %d match the game, %d skipped (another version of the map)\n", len(list), ok, skipped)
-	return nil
+	fmt.Printf("checked %d replays: %d match the game, %d differ, %d skipped (another version of the map)\n", ok+differ+skipped, ok, differ, skipped)
+	if differ == 0 {
+		return nil
+	}
+	zipPath := filepath.Clean(outDir) + ".zip"
+	if err := replaycheck.Zip(outDir, zipPath); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	fmt.Printf("the replays that differ are in %s and in %s\n", outDir, zipPath)
+	return fmt.Errorf("replay-check: the simulation differs from the game on %d replays", differ)
 }
