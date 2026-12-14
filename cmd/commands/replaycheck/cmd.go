@@ -182,6 +182,6 @@ func checkAll(dataR string, lookup replaycheck.Lookup, verbose bool) error {
 	}
 	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d", ok, skipped))
 	bar.Done()
-	fmt.Printf("checked %d replays: %d match the game, %d skipped (maps with spinners or another version of the map)\n", len(list), ok, skipped)
+	fmt.Printf("checked %d replays: %d match the game, %d skipped (another version of the map)\n", len(list), ok, skipped)
 	return nil
 }
