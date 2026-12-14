@@ -175,6 +175,7 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 				fmt.Fprintf(w, "  #%d t=%d: %v | %v\n", d.Index, d.Time, d.Game, d.Sim)
 			}
 		}
+		printEdgeParts(w, edgeParts(j.Events, j.Radius, game.Events), verbose)
 		if verbose {
 			list := func(title string, n int, line func(i int) string) {
 				fmt.Fprintf(w, "%s (first %d):\n", title, min(n, 20))
