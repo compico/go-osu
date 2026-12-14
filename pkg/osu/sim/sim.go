@@ -78,6 +78,10 @@ type Event struct {
 	// circle, and the end of a slider. Result is that result.
 	Judged bool
 	Result Result
+	// For the ticks, repeats and tails of sliders: how far the cursor is from
+	// the ball at Time, in osu! pixels, and whether a key is held.
+	Distance float64
+	Held     bool
 }
 
 // Judgement is the result of a simulation.
@@ -360,7 +364,13 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		follow := s.followed(tr, times, j.Radius)
 		for i, el := range els {
 			hit := follow[i]
-			j.Events = append(j.Events, Event{Time: el.time, Object: h.Index, Part: el.kind, Hit: hit})
+			ev := Event{Time: el.time, Object: h.Index, Part: el.kind, Hit: hit}
+			if x, y, keys, ok := tr.at(el.time); ok {
+				ball := s.ballAt(el.time)
+				ev.Distance = math.Hypot(x-ball.X, y-ball.Y)
+				ev.Held = keys&(replay.M1|replay.M2|replay.K1|replay.K2) != 0
+			}
+			j.Events = append(j.Events, ev)
 			h.Parts++
 			if hit {
 				h.PartsHit++
