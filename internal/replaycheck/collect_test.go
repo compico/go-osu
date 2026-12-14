@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +35,33 @@ func TestZipAndCopy(t *testing.T) {
 	defer r.Close()
 	if len(r.File) != 1 || r.File[0].Name != "a/x.txt" {
 		t.Errorf("zip: %+v", r.File)
+	}
+}
+
+func TestCollectBrokenReplay(t *testing.T) {
+	tmp := t.TempDir()
+	osr := filepath.Join(tmp, "abc-123.osr")
+	osu := filepath.Join(tmp, "m.osu")
+	if err := os.WriteFile(osr, []byte("not a replay"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(osu, []byte("osu file format v14"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := Collect(Options{Replay: osr, Map: osu}, filepath.Join(tmp, "out"), []string{"ERROR: x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "check.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "ERROR:") {
+		t.Errorf("check.txt: %s", b)
+	}
+	for _, n := range []string{"abc-123.osr", "m.osu"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Error(err)
+		}
 	}
 }
