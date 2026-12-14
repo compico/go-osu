@@ -81,11 +81,6 @@ func Check(o Options) (Verdict, error) {
 	if got := md5hex(raw); got != rp.BeatmapMD5 {
 		return Verdict{Skipped: "the beatmap is another version (md5 differs)"}, nil
 	}
-	for _, ho := range bm.HitObjects {
-		if ho.Type.IsHitSpinner() {
-			return Verdict{Skipped: "the map has spinners, they are not simulated yet"}, nil
-		}
-	}
 	return Verdict{Diffs: diffs(sim.Judge(bm, rp.Mods, rp.Frames).Counts(), rp)}, nil
 }
 
@@ -138,7 +133,7 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 		len(bm.HitObjects), circles, sliders, spinners, int(rp.Count300)+int(rp.Count100)+int(rp.Count50)+int(rp.CountMiss))
 
 	j := sim.Judge(bm, rp.Mods, rp.Frames)
-	fmt.Fprintf(w, "\nsimulation (circles and heads of sliders; the rest of the sliders and spinners are not simulated yet):\n")
+	fmt.Fprintf(w, "\nsimulation (circles and heads of sliders; the rest of the sliders and the spinners are not in it):\n")
 	for _, c := range []struct {
 		name string
 		only bool
@@ -149,13 +144,13 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 	}
 
 	counts := j.Counts()
-	fmt.Fprintf(w, "\nresult of the objects (circles and sliders by their parts; spinners are not simulated):\n")
+	fmt.Fprintf(w, "\nresult of the objects (circles and sliders by their parts, spinners by their turns):\n")
 	fmt.Fprintf(w, "  simulation  300 %d, 100 %d, 50 %d, miss %d, max combo %d\n", counts.Great, counts.Ok, counts.Meh, counts.Miss, counts.MaxCombo)
 	fmt.Fprintf(w, "  game        300 %d, 100 %d, 50 %d, miss %d, max combo %d", rp.Count300, rp.Count100, rp.Count50, rp.CountMiss, rp.MaxCombo)
-	if spinners > 0 {
-		fmt.Fprintf(w, " (with %d spinners)", spinners)
-	}
 	fmt.Fprintln(w)
+	for _, sp := range j.Spinners {
+		fmt.Fprintf(w, "  spinner %d at %d: %.2f turns of %d needed, %s\n", sp.Index, bm.HitObjects[sp.Index].Time, sp.Turns, sp.Needed, sp.Result)
+	}
 
 	if game != nil {
 		last := game.Events[len(game.Events)-1]

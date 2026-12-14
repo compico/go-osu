@@ -3,8 +3,8 @@
 //
 // It is osu!standard only. Circles and the heads of sliders are judged by the
 // clicks, the rest of a slider (ticks, repeats, end) by following the ball with
-// a key held, see slider.go. Spinners are not simulated, so the counts of the
-// result are the ones of the objects that are not spinners.
+// a key held, see slider.go. Spinners are judged by the turns of the cursor,
+// see spinner.go.
 //
 // Rules that were taken from the game and may differ in details (they are the
 // first thing to check when a result does not match):
@@ -83,6 +83,8 @@ type Event struct {
 // Judgement is the result of a simulation.
 type Judgement struct {
 	Hits []Hit
+	// Spinners are the results of the spinners.
+	Spinners []SpinnerResult
 	// Events are the judgements of all parts in time order, and MaxCombo
 	// is the longest run of hit parts.
 	Events   []Event
@@ -95,6 +97,7 @@ type Judgement struct {
 	Window50             float64
 
 	stack []float64 // the offset of every hit object because of stacks
+	od    float64   // the overall difficulty with the mods
 }
 
 // Judge matches the frames of a replay to the objects of a map.
@@ -122,6 +125,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 	j := Judgement{
 		Rate:   rate,
 		stack:  stack,
+		od:     od,
 		Radius: 54.4 - 4.48*cs,
 		// The game cuts the windows to whole milliseconds before it uses them.
 		// They are in ms of the map, the clock rate does not change them (with DT
@@ -366,6 +370,7 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		j.Events = append(j.Events, Event{Time: s.end(), Object: h.Index, Part: PartEnd, Hit: h.Final != Miss, Judged: true, Result: h.Final})
 	}
 
+	j.judgeSpinners(bm, j.od, frames)
 	sort.SliceStable(j.Events, func(a, b int) bool { return j.Events[a].Time < j.Events[b].Time })
 	combo := 0
 	for _, e := range j.Events {
@@ -389,11 +394,23 @@ type Counts struct {
 	MaxCombo             int
 }
 
-// Counts counts the final result of every object. The spinners are not in it.
+// Counts counts the final result of every object.
 func (j Judgement) Counts() Counts {
 	c := Counts{MaxCombo: j.MaxCombo}
 	for _, h := range j.Hits {
 		switch h.Final {
+		case Great:
+			c.Great++
+		case Ok:
+			c.Ok++
+		case Meh:
+			c.Meh++
+		default:
+			c.Miss++
+		}
+	}
+	for _, sp := range j.Spinners {
+		switch sp.Result {
 		case Great:
 			c.Great++
 		case Ok:

@@ -39,10 +39,12 @@ const (
 	PartTail
 	// PartEnd is the end of a slider, where the game judges it as a whole.
 	PartEnd
+	// PartSpinner is a whole spinner.
+	PartSpinner
 )
 
 func (p Part) String() string {
-	return [...]string{"circle", "head", "tick", "repeat", "tail", "end"}[p]
+	return [...]string{"circle", "head", "tick", "repeat", "tail", "end", "spinner"}[p]
 }
 
 type element struct {
