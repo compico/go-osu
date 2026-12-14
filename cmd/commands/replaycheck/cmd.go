@@ -159,13 +159,14 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 	fmt.Fprintf(os.Stderr, "%d replays to check (%d of Data/r are not checkable: no .osg, no beatmap in the library or not osu!standard)\n", len(list), left)
 
 	bar := replaycheck.NewProgress(os.Stderr, tty, "check")
-	var ok, skipped, differ int
+	var ok, skipped, differ, failed int
 	for i, o := range list {
 		bar.Update(i, len(list), fmt.Sprintf("ok %d, skipped %d, differ %d | %s", ok, skipped, differ, filepath.Base(o.Replay)))
 		v, err := replaycheck.Check(o)
 		if err != nil {
-			bar.Done()
-			return fmt.Errorf("replay-check: %s: %w", filepath.Base(o.Replay), err)
+			// A replay that cannot be checked is collected too, with the
+			// error in check.txt.
+			v = replaycheck.Verdict{Diffs: []string{"ERROR: " + err.Error()}}
 		}
 		switch {
 		case v.Skipped != "":
@@ -174,6 +175,9 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 			ok++
 		default:
 			differ++
+			if err != nil {
+				failed++
+			}
 			dir, err := replaycheck.Collect(o, outDir, v.Diffs)
 			if err != nil {
 				bar.Done()
@@ -191,7 +195,7 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 	}
 	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, differ))
 	bar.Done()
-	fmt.Printf("checked %d replays: %d match the game, %d differ, %d skipped (another version of the map)\n", ok+differ+skipped, ok, differ, skipped)
+	fmt.Printf("checked %d replays: %d match the game, %d differ (%d of them could not be checked, the error is in check.txt), %d skipped (another version of the map)\n", ok+differ+skipped, ok, differ, failed, skipped)
 	if differ == 0 {
 		return nil
 	}

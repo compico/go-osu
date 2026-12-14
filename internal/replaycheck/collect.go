@@ -12,6 +12,10 @@ import (
 // Collect puts everything that is needed to look at a replay somewhere else
 // into the folder dir/<name of the replay>: the .osr, the .osg, the .osu and
 // check.txt with the full report. It returns the folder.
+//
+// The replay may be one that cannot be checked at all, such as one whose .osg
+// cannot be read: then check.txt has the error in place of the report, and the
+// files are still collected, which is what is needed to look at it.
 func Collect(o Options, dir string, diffs []string) (string, error) {
 	name := strings.TrimSuffix(filepath.Base(o.Replay), filepath.Ext(o.Replay))
 	out := filepath.Join(dir, name)
@@ -42,7 +46,7 @@ func Collect(o Options, dir string, diffs []string) (string, error) {
 	fmt.Fprintln(f)
 	o.Verbose = true
 	if err := Run(o, f); err != nil {
-		return "", err
+		fmt.Fprintf(f, "\nERROR: %v\n", err)
 	}
 	return out, f.Close()
 }
