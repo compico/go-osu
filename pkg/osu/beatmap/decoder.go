@@ -285,8 +285,8 @@ func (d *Decoder) parseEditorSection(bm *osu.Beatmap) error {
 		}
 		bm.TimelineZoom = value
 		break
-	case "CurrentTime":
-		// skip, legacy field
+	case "CurrentTime", "VelocityPresets":
+		// skip, they are of the editor only
 		break
 	default:
 		return fmt.Errorf("invalid editor section: %s", k)
