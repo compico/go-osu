@@ -180,6 +180,7 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 				fmt.Fprintf(w, "  #%d t=%d: %v | %v\n", d.Index, d.Time, d.Game, d.Sim)
 			}
 		}
+		printBreaks(w, compareBreaks(j.Events, game.Events))
 		if cd := divergeCombo(j.Events, game.Events); len(cd) == 0 {
 			fmt.Fprintln(w, "combo: the simulation has the same combo as the game after every event")
 		} else {
