@@ -61,3 +61,22 @@ func TestDivergeCombo(t *testing.T) {
 		t.Errorf("other: %+v", got)
 	}
 }
+
+func TestCompareBreaks(t *testing.T) {
+	events := []sim.Event{
+		{Time: 100, Object: 1, Part: sim.PartHead, Hit: true, Combo: 1},
+		{Time: 200, Object: 2, Part: sim.PartHead, Hit: false, Combo: 0}, // break, the game breaks later
+		{Time: 300, Object: 2, Part: sim.PartTick, Hit: true, Combo: 1},
+		{Time: 900, Object: 3, Part: sim.PartCircle, Hit: false, Combo: 0}, // not in the game
+		{Time: 905, Object: 4, Part: sim.PartCircle, Hit: false, Combo: 0}, // already broken: not a break
+		{Time: 1000, Object: 5, Part: sim.PartTail, Hit: false, Combo: 0},
+	}
+	game := []osg.Event{{Time: 100, Combo: 0}, {Time: 300, Combo: 1}, {Time: 400, Combo: 0}, {Time: 600, Combo: 1}, {Time: 700, Combo: 1}}
+	b := compareBreaks(events, game)
+	if b.Sim != 2 || b.Game != 1 {
+		t.Fatalf("counts: %+v", b)
+	}
+	if len(b.OnlySim) != 1 || b.OnlySim[0].Time != 900 || len(b.OnlyGame) != 0 {
+		t.Errorf("only: %+v", b)
+	}
+}
