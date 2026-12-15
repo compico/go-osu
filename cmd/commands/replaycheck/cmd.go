@@ -40,6 +40,7 @@ func init() {
 		&cli.StringFlag{Name: "db", Usage: "path to the SQLite file (default: from the config)"},
 		&cli.BoolFlag{Name: "verbose", Usage: "list every hit"},
 		&cli.StringFlag{Name: "out", Value: "replay-check-out", Usage: "without --replay: the folder where every replay that differs from the game is collected (.osr, .osg, .osu and check.txt), and the archive <folder>.zip of it"},
+		&cli.StringSliceFlag{Name: "exclude", Usage: "without --replay: a folder that was collected before (replay-check-out of an earlier run): its replays are not collected again; can be given more than once"},
 		&cli.IntFlag{Name: "limit", Value: 20, Usage: "without --replay: how many of the replays that differ are collected, the ones nearest to the game first (0: all)"},
 	)
 
@@ -102,7 +103,7 @@ func run(ctx context.Context, c *cli.Command) error {
 		if c.String("map") != "" || c.String("osg") != "" {
 			return errors.New("replay-check: --map and --osg need --replay")
 		}
-		return checkAll(dataR, lookup, c.String("out"), c.Int("limit"))
+		return checkAll(dataR, lookup, c.String("out"), c.Int("limit"), c.StringSlice("exclude"))
 	} else {
 		opts.Replay = r
 		base := r[:len(r)-len(filepath.Ext(r))]
@@ -161,8 +162,9 @@ type result struct {
 // cause of a difference by, and the ones that are far off are mostly one and the
 // same problem many times. So only the limit nearest ones are collected (all
 // when limit is 0), and from the ones that could not be checked one for every
-// kind of error. summary.txt in outDir lists all that differ.
-func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int) error {
+// kind of error. summary.txt in outDir lists all that differ (* collected, - collected before and
+// given with --exclude).
+func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int, excludeDirs []string) error {
 	tty := isTerminal(os.Stderr)
 
 	scan := replaycheck.NewProgress(os.Stderr, tty, "scan")
@@ -221,27 +223,41 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 	defer summary.Close()
 	fmt.Fprintln(summary, "replays that differ from the game, the nearest first; * marks the collected ones")
 
-	var collected int
-	seenErrors := map[string]bool{}
-	for _, r := range found {
-		take := false
-		if r.failed {
-			// one for every kind of error: the file name of the replay is not in it
-			kind := strings.ReplaceAll(r.diffs[0], filepath.Base(r.opts.Replay), "")
-			take = !seenErrors[kind]
-			seenErrors[kind] = true
-		} else {
-			take = limit == 0 || collected < limit
-			if take {
-				collected++
+	exclude := map[string]bool{}
+	for _, dir := range excludeDirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return fmt.Errorf("replay-check: --exclude: %w", err)
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				exclude[e.Name()] = true
 			}
 		}
+	}
+	items := make([]replaycheck.Item, len(found))
+	for i, r := range found {
+		name := strings.TrimSuffix(filepath.Base(r.opts.Replay), filepath.Ext(r.opts.Replay))
+		items[i] = replaycheck.Item{
+			Name:    name,
+			Failed:  r.failed,
+			ErrKind: strings.ReplaceAll(strings.Join(r.diffs, ";"), filepath.Base(r.opts.Replay), ""),
+		}
+	}
+	take := replaycheck.Select(items, limit, exclude)
+
+	var collected int
+	for i, r := range found {
 		mark := " "
-		if take {
+		switch {
+		case take[i]:
 			mark = "*"
+			collected++
 			if _, err := replaycheck.Collect(r.opts, outDir, r.diffs); err != nil {
 				return fmt.Errorf("replay-check: collect %s: %w", filepath.Base(r.opts.Replay), err)
 			}
+		case exclude[items[i].Name]:
+			mark = "-"
 		}
 		fmt.Fprintf(summary, "%s %s size %d: %s\n", mark, filepath.Base(r.opts.Replay), r.size, strings.Join(r.diffs, "; "))
 	}
@@ -253,6 +269,6 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int)
 	if err := replaycheck.Zip(outDir, zipPath); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
-	fmt.Printf("collected %d of %d in %s and %s; the list of all is in summary.txt there\n", collected+len(seenErrors), len(found), outDir, zipPath)
+	fmt.Printf("collected %d of %d in %s and %s; the list of all is in summary.txt there\n", collected, len(found), outDir, zipPath)
 	return fmt.Errorf("replay-check: the simulation differs from the game on %d replays", len(found))
 }
