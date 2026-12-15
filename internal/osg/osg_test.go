@@ -106,3 +106,29 @@ func TestRealFile(t *testing.T) {
 		}
 	}
 }
+
+// An older version of the game writes events of 45 bytes.
+func TestOldEventSize(t *testing.T) {
+	le := binary.LittleEndian
+	const size = 45
+	b := make([]byte, headerSize+2*size+finalSize+16)
+	le.PutUint32(b[0:], 20260101)
+	le.PutUint32(b[4:], 3)
+	for i := 0; i < 2; i++ {
+		e := b[headerSize+i*size:]
+		le.PutUint32(e[0:], uint32(100*(i+1)))
+		le.PutUint16(e[4:], uint16(i+1))
+		le.PutUint16(e[6:], uint16(i+1))
+		le.PutUint32(e[28:], uint32(5000+100*i))
+		le.PutUint16(e[33:], uint16(i+1))
+		le.PutUint16(e[43:], 7)
+	}
+	var f File
+	if err := UnmarshalData(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	e := f.Events[1]
+	if len(f.Events) != 2 || e.Time != 5100 || e.Count300 != 2 || e.CountMiss != 7 || e.Score != 200 {
+		t.Fatalf("%+v", f.Events)
+	}
+}

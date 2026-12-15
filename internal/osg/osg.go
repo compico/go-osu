@@ -28,6 +28,13 @@
 //	final record, 12 bytes: the first 12 bytes of an event, the final state
 //
 // The final score, combo and counts equal the ones in the .osr.
+//
+// The files of older versions of the game (20251222, 20260101) have events of
+// 45 bytes and a final record of 28: 16 bytes more after the first 12, two
+// float64 (the first is 33, 45, 58, 74.. growing, the second 0), and then the
+// same time, a byte and the counts. So the size of the records is taken from
+// the number of records of the header, and the time and the counts are read
+// from the end of an event.
 package osg
 
 import (
@@ -104,32 +111,40 @@ func UnmarshalData(data []byte, f *File) error {
 	copy(f.HeaderRest[:], data[12:headerSize])
 
 	body := data[headerSize:]
-	n := (len(body) - finalSize) / eventSize
-	if len(body) != n*eventSize+finalSize {
-		return fmt.Errorf("osg: the %d bytes after the header are not events of %d bytes and a final record of %d", len(body), eventSize, finalSize)
+	if f.Count < 1 || len(body) < finalSize {
+		return fmt.Errorf("osg: the header declares %d records, the data has %d bytes after it", f.Count, len(body))
 	}
-	if int64(f.Count) != int64(n)+1 {
-		return fmt.Errorf("osg: the header declares %d records, the data has %d", f.Count, n+1)
+	n := int(f.Count) - 1
+	// The older versions of the game write 16 more bytes after the first 12
+	// of every record, the final one too: extra is that number.
+	rest := len(body) - n*eventSize - finalSize
+	if rest < 0 || rest%(n+1) != 0 {
+		return fmt.Errorf("osg: the %d bytes after the header are not %d events of %d bytes and a final record of %d", len(body), n, eventSize, finalSize)
 	}
+	extra := rest / (n + 1)
+	size := eventSize + extra
+	// The time and the counts are at the end of an event, the same way in
+	// all sizes.
+	t, c := size-17, size-12
 
 	f.Events = make([]Event, n)
 	for i := range f.Events {
-		b := body[i*eventSize:]
+		b := body[i*size:]
 		f.Events[i] = Event{
 			Score:     binary.LittleEndian.Uint32(b[0:]),
 			MaxCombo:  binary.LittleEndian.Uint16(b[4:]),
 			Combo:     binary.LittleEndian.Uint16(b[6:]),
 			Unknown:   binary.LittleEndian.Uint16(b[9:]),
-			Time:      binary.LittleEndian.Uint32(b[12:]),
-			Count300:  binary.LittleEndian.Uint16(b[17:]),
-			Count100:  binary.LittleEndian.Uint16(b[19:]),
-			Count50:   binary.LittleEndian.Uint16(b[21:]),
-			CountGeki: binary.LittleEndian.Uint16(b[23:]),
-			CountKatu: binary.LittleEndian.Uint16(b[25:]),
-			CountMiss: binary.LittleEndian.Uint16(b[27:]),
+			Time:      binary.LittleEndian.Uint32(b[t:]),
+			Count300:  binary.LittleEndian.Uint16(b[c:]),
+			Count100:  binary.LittleEndian.Uint16(b[c+2:]),
+			Count50:   binary.LittleEndian.Uint16(b[c+4:]),
+			CountGeki: binary.LittleEndian.Uint16(b[c+6:]),
+			CountKatu: binary.LittleEndian.Uint16(b[c+8:]),
+			CountMiss: binary.LittleEndian.Uint16(b[c+10:]),
 		}
 	}
-	b := body[n*eventSize:]
+	b := body[n*size:]
 	f.Final = Final{
 		Score:    binary.LittleEndian.Uint32(b[0:]),
 		MaxCombo: binary.LittleEndian.Uint16(b[4:]),
