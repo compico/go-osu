@@ -180,6 +180,14 @@ func report(w io.Writer, rp *replay.Replay, bm *osu.Beatmap, mapMD5 string, game
 				fmt.Fprintf(w, "  #%d t=%d: %v | %v\n", d.Index, d.Time, d.Game, d.Sim)
 			}
 		}
+		if cd := divergeCombo(j.Events, game.Events); len(cd) == 0 {
+			fmt.Fprintln(w, "combo: the simulation has the same combo as the game after every event")
+		} else {
+			fmt.Fprintf(w, "combo: the simulation differs from the game after %d events; the first changes of the difference (game | simulation):\n", len(cd))
+			for _, d := range cd[:min(len(cd), 15)] {
+				fmt.Fprintf(w, "  #%d t=%d: %d | %d\n", d.Index, d.Time, d.Game, d.Sim)
+			}
+		}
 		printEdgeParts(w, edgeParts(j.Events, j.Radius, game.Events), verbose)
 		if verbose {
 			list := func(title string, n int, line func(i int) string) {
@@ -293,6 +301,39 @@ type divergence struct {
 // diverge compares the counts after every event of the game with the counts
 // of the simulation at the same time, and returns the events where the
 // difference between them changes.
+// comboDivergence is an event of the game after which the combo of the
+// simulation is not the one of the game.
+type comboDivergence struct {
+	Index, Time int
+	Game, Sim   int
+}
+
+// divergeCombo compares the combo of every event of the game with the combo of
+// the simulation. The combo of an event of the game is the one before the event
+// (counts and score are already of the event, the combo is not), so the combo of
+// the simulation is the one after the last event before it.
+// It returns the events where the
+// difference between them changes and is not zero.
+func divergeCombo(simEvents []sim.Event, game []osg.Event) []comboDivergence {
+	var out []comboDivergence
+	last := 0
+	for k, g := range game {
+		n := sort.Search(len(simEvents), func(i int) bool { return simEvents[i].Time >= float64(g.Time)-eventTolerance })
+		sc := 0
+		if n > 0 {
+			sc = simEvents[n-1].Combo
+		}
+		diff := sc - int(g.Combo)
+		if diff != last {
+			if diff != 0 {
+				out = append(out, comboDivergence{k, int(g.Time), int(g.Combo), sc})
+			}
+			last = diff
+		}
+	}
+	return out
+}
+
 func diverge(simEvents []sim.Event, game []osg.Event) []divergence {
 	type judged struct {
 		time   float64

@@ -41,3 +41,23 @@ func TestEdgeParts(t *testing.T) {
 		t.Errorf("all: %s", b.String())
 	}
 }
+
+func TestDivergeCombo(t *testing.T) {
+	events := []sim.Event{
+		{Time: 100, Hit: true, Combo: 1},
+		{Time: 200, Hit: true, Combo: 2},
+		{Time: 300, Hit: false, Combo: 0},
+		{Time: 400, Hit: true, Combo: 1},
+	}
+	// The combo of an event of the game is the one before it.
+	same := []osg.Event{{Time: 100, Combo: 0}, {Time: 200, Combo: 1}, {Time: 300, Combo: 2}, {Time: 400, Combo: 0}}
+	if got := divergeCombo(events, same); len(got) != 0 {
+		t.Errorf("same: %+v", got)
+	}
+	// The game does not break the combo at 300.
+	other := []osg.Event{{Time: 100, Combo: 0}, {Time: 200, Combo: 1}, {Time: 300, Combo: 2}, {Time: 400, Combo: 2}}
+	got := divergeCombo(events, other)
+	if len(got) != 1 || got[0].Time != 400 || got[0].Game != 2 || got[0].Sim != 0 {
+		t.Errorf("other: %+v", got)
+	}
+}

@@ -82,6 +82,8 @@ type Event struct {
 	// the ball at Time, in osu! pixels, and whether a key is held.
 	Distance float64
 	Held     bool
+	// Combo is the combo after the event.
+	Combo int
 }
 
 // Judgement is the result of a simulation.
@@ -383,18 +385,19 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 	j.judgeSpinners(bm, j.od, frames)
 	sort.SliceStable(j.Events, func(a, b int) bool { return j.Events[a].Time < j.Events[b].Time })
 	combo := 0
-	for _, e := range j.Events {
-		if e.Part == PartEnd {
-			continue // not a part with a combo of its own
-		}
-		if !e.Hit {
+	for i := range j.Events {
+		e := &j.Events[i]
+		switch {
+		case e.Part == PartEnd: // not a part with a combo of its own
+		case !e.Hit:
 			if e.Part != PartTail { // a missed end of a slider does not break the combo
 				combo = 0
 			}
-			continue
+		default:
+			combo++
+			j.MaxCombo = max(j.MaxCombo, combo)
 		}
-		combo++
-		j.MaxCombo = max(j.MaxCombo, combo)
+		e.Combo = combo
 	}
 }
 
