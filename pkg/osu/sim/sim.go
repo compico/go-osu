@@ -204,7 +204,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			for k, o := range pending {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
-				if dt >= -j.Window50 && t <= o.until {
+				if dt >= -j.Window50 && t < o.until {
 					if dist > j.Radius {
 						break // it is not hit, so it locks the rest until its window has passed
 					}
