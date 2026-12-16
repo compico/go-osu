@@ -309,3 +309,26 @@ func TestSliderHeadExpiresWithTheSlider(t *testing.T) {
 		t.Fatalf("head: %+v", j.Hits[0])
 	}
 }
+
+// A slider clicked too early (outside the window of the 50) is not a hit for
+// the result, but the game does not break the combo for it (seen in replays).
+func TestEarlyClickOnTheHeadKeepsTheCombo(t *testing.T) {
+	bm := sliderMap(1)
+	frames := follow(bm, 2100)
+	// The key goes down 160 ms early (OD 5: the 50 is 150 ms), the cursor is on the head.
+	b := frames[0]
+	early := []replay.Frame{{Time: 800, X: b.X, Y: b.Y}, {Time: 840, X: b.X, Y: b.Y, Keys: replay.M1 | replay.K1}}
+	frames = append(early, frames...)
+	for i := range frames {
+		if frames[i].Time >= 840 {
+			frames[i].Keys = replay.M1 | replay.K1
+		}
+	}
+	j := Judge(bm, 0, frames)
+	if h := j.Hits[0]; h.Result != Miss || !h.Clicked {
+		t.Fatalf("%+v", h)
+	}
+	if j.MaxCombo != 3 {
+		t.Fatalf("the combo is %d, not 3 (head and two parts)", j.MaxCombo)
+	}
+}

@@ -337,7 +337,7 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		if h.Slider {
 			part = PartHead
 		}
-		ev := Event{Time: t, Object: h.Index, Part: part, Hit: h.Result != Miss}
+		ev := Event{Time: t, Object: h.Index, Part: part, Hit: h.Result != Miss || (h.Slider && h.Clicked)}
 		if !h.Slider {
 			ev.Judged, ev.Result = true, h.Result
 		}
