@@ -250,3 +250,16 @@ func TestWindowsAreWholeMilliseconds(t *testing.T) {
 		t.Fatalf("23 ms: %v", r)
 	}
 }
+
+// A head clicked too early is lost when its window ends, not at the click
+// (lab K with the tosu stream: the combo broke after the head, not at the click).
+func TestEarlyClickBreaksAtTheEndOfTheWindow(t *testing.T) {
+	m := newMap(osu.HitObject{Time: 1000, Type: osu.HitSlider, Pos: vector2d.Vector2dd{X: 100, Y: 100}})
+	j := Judge(m, 0, click(700, 100, 100))
+	if !j.Hits[0].Clicked || j.Hits[0].Result != Miss {
+		t.Fatalf("%+v", j.Hits)
+	}
+	if got := j.Events[0].Time; got != 1150 {
+		t.Errorf("head lost at %v, want 1150", got)
+	}
+}
