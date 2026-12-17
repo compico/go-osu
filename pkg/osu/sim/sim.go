@@ -330,7 +330,10 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		ho := bm.HitObjects[h.Index]
 
 		t := float64(h.Time)
-		if !h.Clicked {
+		if !h.Clicked || h.Result == Miss {
+			// A head that is not hit is lost when its window ends, also when
+			// it was clicked too early (lab K, tosu stream: the combo breaks
+			// 80..140 ms after the head, not at the click).
 			t = float64(ho.Time) + j.Window50
 		}
 		part := PartCircle
