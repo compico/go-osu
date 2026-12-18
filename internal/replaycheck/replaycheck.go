@@ -93,7 +93,7 @@ func Check(o Options) (Verdict, error) {
 	size := abs(c.Great-int(rp.Count300)) + abs(c.Ok-int(rp.Count100)) + abs(c.Meh-int(rp.Count50)) + abs(c.Miss-int(rp.CountMiss))
 	v := Verdict{Diffs: diffs(c, rp), Size: size}
 	if game != nil && len(v.Diffs) > 0 && size <= maxRows {
-		v.Rows = objectRows(bm, rp.Mods, j, game.Events)
+		v.Rows = objectRows(bm, rp.Mods, j, game.Events, rp.Frames)
 	}
 	return v, nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/compico/go-osu/internal/osg"
 	"github.com/compico/go-osu/pkg/osu"
+	"github.com/compico/go-osu/pkg/osu/replay"
 	"github.com/compico/go-osu/pkg/osu/sim"
 )
 
@@ -35,6 +36,10 @@ type ObjRow struct {
 	// (kind@time from the start of the slider:distance in radii), and Missed
 	// are the parts the simulation missed, in the same form.
 	Worst, Missed string
+	// Tail is what is needed to try another rule for the end of the slider:
+	// the ball and the cursor at the time of the tail, and the frames of the
+	// replay around it (ms from the tail: x,y,keys).
+	Tail string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -57,7 +62,7 @@ func resultName(r sim.Result) string {
 // ones of the game, in the order of time, and returns the pairs that differ.
 // It returns nil when the numbers of the judgements are not equal (the pairs
 // would be wrong then).
-func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event) []ObjRow {
+func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event, frames []replay.Frame) []ObjRow {
 	type judged struct {
 		time    float64
 		object  int
@@ -115,10 +120,42 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		row.DistR = h.Distance / j.Radius
 		if h.Slider {
 			row.Worst, row.Missed = partsInfo(j, e.object, float64(row.Time))
+			row.Tail = tailInfo(j, e.object, float64(row.Time), frames)
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// tailInfo describes the tail of a slider: its time from the start of the slider,
+// the radius, the ball and the cursor then, and the frames from 60 ms before to
+// 60 ms after it.
+func tailInfo(j sim.Judgement, object int, start float64, frames []replay.Frame) string {
+	var tail *sim.Event
+	for i := range j.Events {
+		e := &j.Events[i]
+		if e.Object == object && e.Part == sim.PartTail {
+			tail = e
+		}
+	}
+	if tail == nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "t=%.0f;R=%.1f;ball=%.0f,%.0f;cur=%.0f,%.0f;f=", tail.Time-start, j.Radius, tail.BallX, tail.BallY, tail.CursorX, tail.CursorY)
+	first := true
+	for _, f := range frames {
+		d := float64(f.Time) - tail.Time
+		if d < -60 || d > 60 {
+			continue
+		}
+		if !first {
+			b.WriteByte('|')
+		}
+		first = false
+		fmt.Fprintf(&b, "%.0f:%.0f,%.0f,%d", d, f.X, f.Y, int(f.Keys))
+	}
+	return b.String()
 }
 
 // partsInfo describes the parts of a slider after the head.
@@ -162,7 +199,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -174,7 +211,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail})
 	}
 	cw.Flush()
 	return cw.Error()

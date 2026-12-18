@@ -86,6 +86,8 @@ type Event struct {
 	// the ball at Time, in osu! pixels, and whether a key is held.
 	Distance float64
 	Held     bool
+	// The ball and the cursor at Time (for the same parts), in osu! pixels.
+	BallX, BallY, CursorX, CursorY float64
 	// Combo is the combo after the event.
 	Combo int
 }
@@ -395,6 +397,7 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 			if x, y, keys, ok := tr.at(el.time); ok {
 				ball := s.ballAt(el.time)
 				ev.Distance = math.Hypot(x-ball.X, y-ball.Y)
+				ev.BallX, ev.BallY, ev.CursorX, ev.CursorY = ball.X, ball.Y, x, y
 				ev.Held = keys&(replay.M1|replay.M2|replay.K1|replay.K2) != 0
 			}
 			j.Events = append(j.Events, ev)
