@@ -1,0 +1,246 @@
+package replaycheck
+
+import (
+	"encoding/csv"
+	"fmt"
+	"io"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/compico/go-osu/internal/osg"
+	"github.com/compico/go-osu/pkg/osu"
+	"github.com/compico/go-osu/pkg/osu/sim"
+)
+
+// ObjRow is an object whose result in the simulation is not the one of the game.
+type ObjRow struct {
+	Replay  string // set by the caller
+	Mods    osu.Mod
+	Object  int
+	Time    int
+	Slider  bool
+	Spinner bool
+	// Sim and Game are the results of the whole object: 300, 100, 50, miss.
+	Sim, Game string
+	// Head of the simulation: the result, the click error (ms) and the distance
+	// from the head in radii; "-" when it was not clicked.
+	Head     string
+	Error    float64
+	DistR    float64
+	Parts    int
+	PartsHit int
+	// Worst is the hit part of the slider that is the nearest to be missed
+	// (kind@time from the start of the slider:distance in radii), and Missed
+	// are the parts the simulation missed, in the same form.
+	Worst, Missed string
+}
+
+// maxRows is the number of rows that are written for one replay; a replay that
+// is further from the game than that is one and the same problem many times.
+const maxRows = 60
+
+func resultName(r sim.Result) string {
+	switch r {
+	case sim.Great:
+		return "300"
+	case sim.Ok:
+		return "100"
+	case sim.Meh:
+		return "50"
+	}
+	return "miss"
+}
+
+// objectRows pairs the judgements of the objects of the simulation with the
+// ones of the game, in the order of time, and returns the pairs that differ.
+// It returns nil when the numbers of the judgements are not equal (the pairs
+// would be wrong then).
+func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event) []ObjRow {
+	type judged struct {
+		time    float64
+		object  int
+		result  sim.Result
+		spinner bool
+	}
+	var sj []judged
+	for _, e := range j.Events {
+		if e.Judged {
+			sj = append(sj, judged{e.Time, e.Object, e.Result, e.Part == sim.PartSpinner})
+		}
+	}
+	sort.SliceStable(sj, func(a, b int) bool { return sj[a].time < sj[b].time })
+
+	type gjudged struct {
+		time float64
+		name string
+	}
+	var gj []gjudged
+	var prev [4]uint16
+	for _, g := range game {
+		cur := [4]uint16{g.Count300, g.Count100, g.Count50, g.CountMiss}
+		for k, name := range []string{"300", "100", "50", "miss"} {
+			for n := prev[k]; n < cur[k]; n++ {
+				gj = append(gj, gjudged{float64(g.Time), name})
+			}
+		}
+		prev = cur
+	}
+	times := func(i, j int) float64 { return math.Abs(sj[i].time - gj[j].time) }
+	pairs, ok := alignJudgements(len(sj), len(gj), times)
+	if !ok {
+		return nil
+	}
+	byObject := map[int]sim.Hit{}
+	for _, h := range j.Hits {
+		byObject[h.Index] = h
+	}
+	var rows []ObjRow
+	for _, pr := range pairs {
+		e := sj[pr[0]]
+		s := resultName(e.result)
+		if s == gj[pr[1]].name {
+			continue
+		}
+		h := byObject[e.object]
+		row := ObjRow{
+			Mods: mods, Object: e.object, Time: bm.HitObjects[e.object].Time, Slider: h.Slider, Spinner: e.spinner,
+			Sim: s, Game: gj[pr[1]].name, Head: "-", Parts: h.Parts, PartsHit: h.PartsHit,
+		}
+		if h.Clicked {
+			row.Head = resultName(h.Result)
+			row.Error = h.Error
+		}
+		row.DistR = h.Distance / j.Radius
+		if h.Slider {
+			row.Worst, row.Missed = partsInfo(j, e.object, float64(row.Time))
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// partsInfo describes the parts of a slider after the head.
+func partsInfo(j sim.Judgement, object int, start float64) (worst, missed string) {
+	best := -1.0
+	var miss []string
+	for _, e := range j.Events {
+		if e.Object != object || e.Part == sim.PartHead {
+			continue
+		}
+		d := e.Distance / j.Radius
+		desc := fmt.Sprintf("%s@%.0f:%.2f", partName(e.Part), e.Time-start, d)
+		if !e.Hit {
+			if !e.Held {
+				desc += "(no key)"
+			}
+			miss = append(miss, desc)
+			continue
+		}
+		if d > best {
+			best = d
+			worst = desc
+		}
+	}
+	return worst, strings.Join(miss, " ")
+}
+
+func partName(p sim.Part) string {
+	switch p {
+	case sim.PartTick:
+		return "tick"
+	case sim.PartRepeat:
+		return "repeat"
+	case sim.PartTail:
+		return "tail"
+	}
+	return "head"
+}
+
+// WriteRows writes rows as csv, with the header when header is set.
+func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
+	cw := csv.NewWriter(w)
+	if header {
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts"})
+	}
+	for _, r := range rows {
+		kind := "circle"
+		if r.Slider {
+			kind = "slider"
+		}
+		if r.Spinner {
+			kind = "spinner"
+		}
+		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
+			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed})
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+// alignJudgements pairs the judgements of the simulation (0..n) with the ones of
+// the game (0..m), both in the order of time, so that the sum of the distances in
+// time of the pairs is the least; one that has no pair costs skip. It is not
+// done (false) when the numbers are far apart or the pairs are too many.
+func alignJudgements(n, m int, dist func(i, j int) float64) ([][2]int, bool) {
+	const skip = 300.0
+	const band = 40
+	if n-m > band || m-n > band {
+		return nil, false
+	}
+	inf := math.Inf(1)
+	cost := make([][]float64, n+1)
+	for i := range cost {
+		cost[i] = make([]float64, m+1)
+		for j := range cost[i] {
+			cost[i][j] = inf
+		}
+	}
+	cost[0][0] = 0
+	for i := 0; i <= n; i++ {
+		for j := max(0, i-band); j <= min(m, i+band); j++ {
+			c := cost[i][j]
+			if math.IsInf(c, 1) {
+				continue
+			}
+			if i < n && j < m {
+				if v := c + math.Min(dist(i, j), skip); v < cost[i+1][j+1] {
+					cost[i+1][j+1] = v
+				}
+			}
+			if i < n {
+				if v := c + skip; v < cost[i+1][j] {
+					cost[i+1][j] = v
+				}
+			}
+			if j < m {
+				if v := c + skip; v < cost[i][j+1] {
+					cost[i][j+1] = v
+				}
+			}
+		}
+	}
+	if math.IsInf(cost[n][m], 1) {
+		return nil, false
+	}
+	var out [][2]int
+	i, j := n, m
+	for i > 0 || j > 0 {
+		switch {
+		case i > 0 && j > 0 && cost[i][j] == cost[i-1][j-1]+math.Min(dist(i-1, j-1), skip):
+			out = append(out, [2]int{i - 1, j - 1})
+			i--
+			j--
+		case i > 0 && cost[i][j] == cost[i-1][j]+skip:
+			i--
+		default:
+			j--
+		}
+	}
+	for l, r := 0, len(out)-1; l < r; l, r = l+1, r-1 {
+		out[l], out[r] = out[r], out[l]
+	}
+	return out, true
+}

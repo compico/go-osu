@@ -72,21 +72,30 @@ type Verdict struct {
 	// Size is how far the simulation is from the game: the sum of the
 	// differences of the counts of 300, 100, 50 and misses.
 	Size int
+	// Rows are the objects whose result is not the one of the game (at most
+	// maxRows; none when the replay has no .osg or its judgements cannot be
+	// paired with the ones of the simulation).
+	Rows []ObjRow
 }
 
 // Check simulates the replay and compares the result with what the game wrote
 // into the .osr: the counts of 300, 100, 50 and misses and the max combo.
 func Check(o Options) (Verdict, error) {
-	rp, bm, raw, _, err := load(o)
+	rp, bm, raw, game, err := load(o)
 	if err != nil {
 		return Verdict{}, err
 	}
 	if got := md5hex(raw); got != rp.BeatmapMD5 {
 		return Verdict{Skipped: "the beatmap is another version (md5 differs)"}, nil
 	}
-	c := sim.Judge(bm, rp.Mods, rp.Frames).Counts()
+	j := sim.Judge(bm, rp.Mods, rp.Frames)
+	c := j.Counts()
 	size := abs(c.Great-int(rp.Count300)) + abs(c.Ok-int(rp.Count100)) + abs(c.Meh-int(rp.Count50)) + abs(c.Miss-int(rp.CountMiss))
-	return Verdict{Diffs: diffs(c, rp), Size: size}, nil
+	v := Verdict{Diffs: diffs(c, rp), Size: size}
+	if game != nil && len(v.Diffs) > 0 && size <= maxRows {
+		v.Rows = objectRows(bm, rp.Mods, j, game.Events)
+	}
+	return v, nil
 }
 
 func diffs(c sim.Counts, rp *replay.Replay) []string {
