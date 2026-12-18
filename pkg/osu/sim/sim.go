@@ -44,6 +44,10 @@ func (r Result) String() string {
 // missWindow is how early a click on an object is a miss, in ms.
 const missWindow = 400
 
+// sliderHandoff (ms): a slider head that starts no later than this after the end of
+// the previous slider is not blocked by it (lab M: 0 ms is not blocked, 15 ms is).
+const sliderHandoff = 8
+
 // Hit is what happened to one circle or the head of one slider.
 type Hit struct {
 	// Index is the index of the object in the beatmap.
@@ -149,6 +153,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		x, y   float64
 		// until is the time after which the object is not hittable any more.
 		until float64
+		end   float64 // the end of a slider, the time of a circle
 	}
 	states0 := timingStates(bm.TimingPoints)
 	var pending []object
@@ -162,12 +167,16 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			y = 384 - y
 		}
 		until := float64(ho.Time) + j.Window50
+		end := float64(ho.Time)
 		if ho.Type.IsHitSlider() {
-			if sl := newSlider(bm, states0, *ho, false); sl != nil && sl.end() < until {
-				until = sl.end()
+			if sl := newSlider(bm, states0, *ho, false); sl != nil {
+				end = sl.end()
+				if end < until {
+					until = end
+				}
 			}
 		}
-		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X + stack[i], y, until})
+		pending = append(pending, object{i, ho.Type.IsHitSlider(), float64(ho.Time), ho.Pos.X + stack[i], y, until, end})
 	}
 
 	record := func(o object, res Result, clicked bool, f replay.Frame, dist float64) {
@@ -179,6 +188,8 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		j.Hits = append(j.Hits, h)
 	}
 
+	// activeEnd is the end of the last slider whose head was hit.
+	activeEnd := math.Inf(-1)
 	var prev replay.Keys
 	for _, f := range frames {
 		left := f.Keys&(replay.M1|replay.K1) != 0 && prev&(replay.M1|replay.K1) == 0
@@ -205,6 +216,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
 				if dt >= -j.Window50 && t < o.until {
+					if o.slider && t < activeEnd && o.time >= activeEnd+sliderHandoff {
+						// Labs L, M, N (tosu stream) and 2b8dc7, 392e8a, 1a82c3: a click on
+						// the head of a slider is lost while the previous slider is still
+						// running (until its end), if the head starts after that end.
+						break
+					}
 					if dist > j.Radius {
 						break // it is not hit, so it locks the rest until its window has passed
 					}
@@ -216,6 +233,9 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 						res = Ok
 					}
 					record(o, res, true, f, dist)
+					if o.slider {
+						activeEnd = math.Max(activeEnd, o.end)
+					}
 					pending = pending[k+1:]
 					break
 				}

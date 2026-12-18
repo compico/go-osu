@@ -309,3 +309,32 @@ func TestSliderHeadExpiresWithTheSlider(t *testing.T) {
 		t.Fatalf("head: %+v", j.Hits[0])
 	}
 }
+
+// A click on the head of a slider is lost while the previous slider is still
+// running, if the head starts after its end (labs L, M, N). A head that starts
+// at the end of the previous slider is not blocked.
+func TestClickDuringPreviousSlider(t *testing.T) {
+	for _, tc := range []struct {
+		head    int
+		clicked bool
+	}{{1600, false}, {1500, true}} {
+		bm := sliderMap(1)
+		bm.HitObjects[0].PixelLength = 50 // 500 ms: 1000..1500
+		bm.HitObjects = append(bm.HitObjects, osu.HitObject{
+			Time: tc.head, Type: osu.HitSlider, Pos: vector2d.Vector2dd{X: 300, Y: 100},
+			CurveType: osu.LinearCurve, Curves: []vector2d.Vector2dd{{X: 400, Y: 100}},
+			Repeat: 1, PixelLength: 50,
+		})
+		frames := []replay.Frame{
+			{Time: 990, X: 100, Y: 100},
+			{Time: 1000, X: 100, Y: 100, Keys: replay.M1 | replay.K1},
+			{Time: 1450, X: 300, Y: 100, Keys: replay.M1 | replay.K1 | replay.M2 | replay.K2},
+			{Time: 1480, X: 300, Y: 100, Keys: replay.M2 | replay.K2},
+			{Time: 3000, X: 300, Y: 100},
+		}
+		j := Judge(bm, 0, frames)
+		if got := j.Hits[1].Clicked; got != tc.clicked {
+			t.Errorf("second head at %d: clicked %v, want %v", tc.head, got, tc.clicked)
+		}
+	}
+}
