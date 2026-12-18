@@ -307,7 +307,15 @@ func writeObjects(outDir string, found []result) error {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(r.opts.Replay), filepath.Ext(r.opts.Replay))
-		if len(name) > 8 {
+		// <md5 of the map>-<time>: the first replays of one map share the md5,
+		// so the end of the time is needed to tell them apart.
+		if i := strings.LastIndex(name, "-"); i > 8 {
+			tail := name[i+1:]
+			if len(tail) > 6 {
+				tail = tail[len(tail)-6:]
+			}
+			name = name[:8] + "-" + tail
+		} else if len(name) > 8 {
 			name = name[:8]
 		}
 		rows := make([]replaycheck.ObjRow, len(r.rows))
