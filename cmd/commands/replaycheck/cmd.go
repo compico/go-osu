@@ -151,7 +151,8 @@ func isTerminal(f *os.File) bool {
 type result struct {
 	opts   replaycheck.Options
 	diffs  []string
-	size   int  // the distance from the game, see replaycheck.Verdict
+	size   int // the distance from the game, see replaycheck.Verdict
+	rows   []replaycheck.ObjRow
 	failed bool // it could not be checked, diffs has the error
 }
 
@@ -189,7 +190,7 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 		case len(v.Diffs) == 0:
 			ok++
 		default:
-			found = append(found, result{opts: o, diffs: v.Diffs, size: v.Size})
+			found = append(found, result{opts: o, diffs: v.Diffs, size: v.Size, rows: v.Rows})
 		}
 	}
 	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, len(found)))
@@ -206,6 +207,9 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 	if len(found) == 0 {
 		return nil
 	}
+
+	st := replaycheck.NewStats(ok, found2stats(found))
+	fmt.Print(st.String())
 
 	sort.SliceStable(found, func(i, j int) bool {
 		if found[i].failed != found[j].failed {
@@ -265,10 +269,56 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 		return fmt.Errorf("replay-check: %w", err)
 	}
 
+	if err := writeObjects(outDir, found); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "stats.txt"), []byte(st.String()), 0o644); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+
 	zipPath := filepath.Clean(outDir) + ".zip"
 	if err := replaycheck.Zip(outDir, zipPath); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
 	fmt.Printf("collected %d of %d in %s and %s; the list of all is in summary.txt there\n", collected, len(found), outDir, zipPath)
 	return fmt.Errorf("replay-check: the simulation differs from the game on %d replays", len(found))
+}
+
+func found2stats(found []result) []replaycheck.StatItem {
+	out := make([]replaycheck.StatItem, 0, len(found))
+	for _, r := range found {
+		out = append(out, replaycheck.StatItem{Size: r.size, Diffs: r.diffs, Failed: r.failed, Rows: r.rows})
+	}
+	return out
+}
+
+// writeObjects writes objects.csv: every object of every replay (that is not
+// far from the game) whose result differs from the one of the game, with what
+// the simulation found out about it. It is small, unlike the replays.
+func writeObjects(outDir string, found []result) error {
+	f, err := os.Create(filepath.Join(outDir, "objects.csv"))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	header := true
+	for _, r := range found {
+		if len(r.rows) == 0 {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(r.opts.Replay), filepath.Ext(r.opts.Replay))
+		if len(name) > 8 {
+			name = name[:8]
+		}
+		rows := make([]replaycheck.ObjRow, len(r.rows))
+		copy(rows, r.rows)
+		for i := range rows {
+			rows[i].Replay = name
+		}
+		if err := replaycheck.WriteRows(f, rows, header); err != nil {
+			return err
+		}
+		header = false
+	}
+	return nil
 }
