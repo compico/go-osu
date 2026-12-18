@@ -44,7 +44,7 @@ func (r Result) String() string {
 // missWindow is how early a click on an object is a miss, in ms.
 const missWindow = 400
 
-// sliderHandoff (ms): a slider head that starts no later than this after the end of
+// sliderHandoff (ms): an object that starts no later than this after the end of
 // the previous slider is not blocked by it (lab M: 0 ms is not blocked, 15 ms is).
 const sliderHandoff = 8
 
@@ -216,10 +216,10 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
 				if dt >= -j.Window50 && t < o.until {
-					if o.slider && t < activeEnd && o.time >= activeEnd+sliderHandoff {
-						// Labs L, M, N (tosu stream) and 2b8dc7, 392e8a, 1a82c3: a click on
-						// the head of a slider is lost while the previous slider is still
-						// running (until its end), if the head starts after that end.
+					if t < activeEnd && o.time >= activeEnd+sliderHandoff {
+						// Labs L, M, N, O (tosu stream) and 2b8dc7, 392e8a, 1a82c3: a click on
+						// a circle or a slider head is lost while the previous slider is still
+						// running (until its end), if the object starts after that end.
 						break
 					}
 					if dist > j.Radius {

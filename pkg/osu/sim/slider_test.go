@@ -338,3 +338,27 @@ func TestClickDuringPreviousSlider(t *testing.T) {
 		}
 	}
 }
+
+// The same for a circle after the slider (lab O).
+func TestClickDuringPreviousSliderCircle(t *testing.T) {
+	for _, tc := range []struct {
+		time    int
+		clicked bool
+	}{{1600, false}, {1500, true}} {
+		bm := sliderMap(1)
+		bm.HitObjects[0].PixelLength = 50 // 1000..1500
+		bm.HitObjects = append(bm.HitObjects, osu.HitObject{
+			Time: tc.time, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 300, Y: 100},
+		})
+		frames := []replay.Frame{
+			{Time: 990, X: 100, Y: 100},
+			{Time: 1000, X: 100, Y: 100, Keys: replay.M1 | replay.K1},
+			{Time: 1450, X: 300, Y: 100, Keys: replay.M1 | replay.K1 | replay.M2 | replay.K2},
+			{Time: 1480, X: 300, Y: 100, Keys: replay.M2 | replay.K2},
+			{Time: 3000, X: 300, Y: 100},
+		}
+		if got := Judge(bm, 0, frames).Hits[1].Clicked; got != tc.clicked {
+			t.Errorf("circle at %d: clicked %v, want %v", tc.time, got, tc.clicked)
+		}
+	}
+}
