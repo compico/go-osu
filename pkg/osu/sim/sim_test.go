@@ -263,3 +263,16 @@ func TestEarlyClickBreaksAtTheEndOfTheWindow(t *testing.T) {
 		t.Errorf("head lost at %v, want 1150", got)
 	}
 }
+
+// A circle that is clicked too early is a miss at the click (the .osg of the
+// game has it there), not at the end of its window.
+func TestEarlyClickOnCircleIsMissAtClick(t *testing.T) {
+	m := newMap(osu.HitObject{Time: 1000, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 100, Y: 100}})
+	j := Judge(m, 0, click(700, 100, 100))
+	if !j.Hits[0].Clicked || j.Hits[0].Result != Miss {
+		t.Fatalf("%+v", j.Hits)
+	}
+	if got := j.Events[0].Time; got != 700 {
+		t.Errorf("miss at %v, want 700", got)
+	}
+}
