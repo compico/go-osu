@@ -104,6 +104,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	if !ok {
 		return nil, nil
 	}
+	nearFar, nearEasy := 0, 0
 	byObject := map[int]sim.Hit{}
 	for _, h := range j.Hits {
 		byObject[h.Index] = h
@@ -115,9 +116,15 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		if s == gj[pr[1]].name {
 			// the controls for the rules of the end of a slider: the same result
 			// as in the game, with the cursor far from the ball at the tail
-			if h.Slider && h.Parts == 2 && h.Clicked && h.Result != sim.Miss && len(near) < maxNear {
-				if d, ok := tailDistR(j, e.object); ok && d >= 1.6 && d <= 3.2 {
-					near = append(near, nearRow(bm, mods, j, e.object, h, s, frames))
+			if h.Slider && h.Parts == 2 && h.Clicked && h.Result != sim.Miss {
+				if d, ok := tailDistR(j, e.object); ok {
+					if d >= 1.6 && d <= 3.2 && nearFar < maxNear {
+						nearFar++
+						near = append(near, nearRow(bm, mods, j, e.object, h, s, frames, game))
+					} else if d < 1.6 && nearEasy < maxEasy {
+						nearEasy++
+						near = append(near, nearRow(bm, mods, j, e.object, h, s, frames, game))
+					}
 				}
 			}
 			continue
@@ -145,6 +152,11 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 // maxNear is the number of the controls that are written for one replay.
 const maxNear = 40
 
+// maxEasy is the number of the controls with the cursor near the ball at the
+// tail (under 1.6 radii) for one replay: to compare them with the sliders the
+// game judged lower than the simulation.
+const maxEasy = 15
+
 // tailDistR is the distance of the cursor from the ball at the tail, in radii.
 func tailDistR(j sim.Judgement, object int) (float64, bool) {
 	for i := range j.Events {
@@ -156,12 +168,13 @@ func tailDistR(j sim.Judgement, object int) (float64, bool) {
 	return 0, false
 }
 
-func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.Hit, result string, frames []replay.Frame) ObjRow {
+func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.Hit, result string, frames []replay.Frame, game []osg.Event) ObjRow {
 	row := ObjRow{Mods: mods, Object: object, Time: bm.HitObjects[object].Time, Slider: true, Sim: result, Game: result,
 		Head: resultName(h.Result), Error: h.Error, DistR: h.Distance / j.Radius, Parts: h.Parts, PartsHit: h.PartsHit}
 	row.Worst, row.Missed = partsInfo(j, object, float64(row.Time))
 	row.Tail = tailInfo(j, object, float64(row.Time), frames)
 	row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
+	row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 	return row
 }
 
