@@ -362,3 +362,33 @@ func TestClickDuringPreviousSliderCircle(t *testing.T) {
 		}
 	}
 }
+
+// A click that is too early for a circle is a miss, except during the previous
+// slider: there it is lost like any other click (217 of 322 such circles of
+// real replays were a 300 in the game, 32 a miss).
+func TestEarlyClickDuringPreviousSlider(t *testing.T) {
+	for _, tc := range []struct {
+		clickAt int32
+		want    Result
+		clicked bool
+	}{{1450, Great, false}, {1520, Miss, true}} {
+		bm := sliderMap(1)
+		bm.HitObjects[0].PixelLength = 50 // 1000..1500
+		bm.HitObjects = append(bm.HitObjects, osu.HitObject{
+			Time: 1800, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 300, Y: 100},
+		})
+		frames := []replay.Frame{
+			{Time: 990, X: 100, Y: 100},
+			{Time: 1000, X: 100, Y: 100, Keys: replay.M1},
+			{Time: 1440, X: 300, Y: 100, Keys: replay.M1},
+			{Time: tc.clickAt, X: 300, Y: 100, Keys: replay.M1 | replay.M2},
+			{Time: tc.clickAt + 20, X: 300, Y: 100},
+			{Time: 1795, X: 300, Y: 100, Keys: replay.M1},
+			{Time: 3000, X: 300, Y: 100},
+		}
+		h := Judge(bm, 0, frames).Hits[1]
+		if h.Result != tc.want {
+			t.Errorf("click at %d: %v (clicked %v), want %v", tc.clickAt, h.Result, h.Clicked, tc.want)
+		}
+	}
+}

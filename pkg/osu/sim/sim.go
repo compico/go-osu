@@ -250,7 +250,10 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				}
 				if dt < 0 {
 					// The first object that is still to come locks the rest.
-					if dt >= -missWindow*rate && dist <= j.Radius {
+					if dt >= -missWindow*rate && dist <= j.Radius && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
+						// (A click during the previous slider is lost, it is not a miss either:
+						// 217 of 322 circles with such a click were a 300 in the game, 32
+						// were a miss.)
 						record(o, Miss, true, f, dist)
 						pending = append(pending[:k], pending[k+1:]...)
 					}
