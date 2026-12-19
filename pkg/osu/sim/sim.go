@@ -50,11 +50,13 @@ const sliderHandoff = 8
 
 // lockSlack is how many ms after its window the miss of an object is only
 // registered by the game: a click that comes just then is still for it (it is
-// not hit, so it locks the next object, and is lost). 300>miss circles of real
-// replays, 410 of 419 in streams, are clicked 0-4 ms after the end of the window
-// of the previous circle (per map the time from the previous circle to the click
-// is the same within 1-3 ms).
-const lockSlack = 4
+// not hit, so it locks the next object, and is lost). Checked on real replays:
+// the circles that the game missed with a click at the end of the window of the
+// previous one (per map the same time after that circle, within 1-3 ms) were
+// 419; with 4 ms the clicks 1-4 ms later, that the game accepts, were lost
+// too (1163 circles miss>300 instead of 411), so the cutoff is at the first
+// of these ms.
+const lockSlack = 1
 
 // Hit is what happened to one circle or the head of one slider.
 type Hit struct {
