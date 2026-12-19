@@ -64,6 +64,11 @@ type Hit struct {
 	Error float64
 	// Distance of the cursor from the object, in osu! pixels.
 	Distance float64
+	// Ball is the position of the ball of a slider at a time (nil for others), in
+	// osu! pixels of the playfield with the stack and the flip of the mods.
+	Ball func(t float64) (x, y float64)
+	// End is the end time of a slider.
+	End float64
 	// Final is the result of the whole object: the one of the circle, or of
 	// the slider by its parts (Result is the one of its head only).
 	Final Result
@@ -380,6 +385,11 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		s := newSlider(bm, states, ho, flip)
 		if s != nil {
 			s.offset = j.stack[h.Index]
+			h.End = s.end()
+			h.Ball = func(t float64) (float64, float64) {
+				b := s.ballAt(t)
+				return b.X, b.Y
+			}
 		}
 		if s == nil {
 			j.Events = append(j.Events, Event{Time: t, Object: h.Index, Part: PartEnd, Hit: h.Result != Miss, Judged: true, Result: h.Result})
