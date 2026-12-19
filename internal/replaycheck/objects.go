@@ -40,6 +40,9 @@ type ObjRow struct {
 	// the ball and the cursor at the time of the tail, and the frames of the
 	// replay around it (ms from the tail: x,y,keys).
 	Tail string
+	// Trace is the way of the cursor along the slider: for every frame from the
+	// start to the end of it, ms from the start:distance from the ball in radii:keys.
+	Trace string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -127,6 +130,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		if h.Slider {
 			row.Worst, row.Missed = partsInfo(j, e.object, float64(row.Time))
 			row.Tail = tailInfo(j, e.object, float64(row.Time), frames)
+			row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 		}
 		rows = append(rows, row)
 	}
@@ -152,7 +156,29 @@ func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.H
 		Head: resultName(h.Result), Error: h.Error, DistR: h.Distance / j.Radius, Parts: h.Parts, PartsHit: h.PartsHit}
 	row.Worst, row.Missed = partsInfo(j, object, float64(row.Time))
 	row.Tail = tailInfo(j, object, float64(row.Time), frames)
+	row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 	return row
+}
+
+// traceInfo is the way of the cursor along a slider, see ObjRow.Trace.
+func traceInfo(h sim.Hit, radius, start float64, frames []replay.Frame) string {
+	if h.Ball == nil {
+		return ""
+	}
+	end := h.End
+	var b strings.Builder
+	for _, f := range frames {
+		t := float64(f.Time)
+		if t < start-20 || t > end+20 {
+			continue
+		}
+		bx, by := h.Ball(math.Max(start, math.Min(t, end)))
+		if b.Len() > 0 {
+			b.WriteByte('|')
+		}
+		fmt.Fprintf(&b, "%.0f:%.2f:%d", t-start, math.Hypot(float64(f.X)-bx, float64(f.Y)-by)/radius, int(f.Keys))
+	}
+	return b.String()
 }
 
 // tailInfo describes the tail of a slider: its time from the start of the slider,
@@ -227,7 +253,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -239,7 +265,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace})
 	}
 	cw.Flush()
 	return cw.Error()
