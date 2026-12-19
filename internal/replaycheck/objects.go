@@ -104,7 +104,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	if !ok {
 		return nil, nil
 	}
-	nearFar, nearEasy, nearSpin, nearCirc := 0, 0, 0, 0
+	nearFar, nearEasy, nearSpin, nearCirc, nearStream := 0, 0, 0, 0, 0
 	spinners := map[int]sim.SpinnerResult{}
 	for _, sp := range j.Spinners {
 		spinners[sp.Index] = sp
@@ -118,8 +118,14 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		s := resultName(e.result)
 		h := byObject[e.object]
 		if s == gj[pr[1]].name {
-			if !h.Slider && !e.spinner && nearCirc < maxCircle && earlyClick(h, frames) {
-				nearCirc++
+			stream := !h.Slider && !e.spinner && nearStream < maxStream && streamCircle(bm, e.object, h)
+			if stream {
+				nearStream++
+			}
+			if !h.Slider && !e.spinner && (stream || nearCirc < maxCircle && earlyClick(h, frames)) {
+				if !stream {
+					nearCirc++
+				}
 				row := ObjRow{Mods: mods, Object: e.object, Time: bm.HitObjects[e.object].Time, Sim: s, Game: s, Head: "-", DistR: h.Distance / j.Radius}
 				if h.Clicked {
 					row.Head = resultName(h.Result)
@@ -185,6 +191,11 @@ const maxEasy = 15
 // maxCircle is the number of the controls of circles with a click before the
 // window of the hit (same result in the game and in the simulation).
 const maxCircle = 20
+
+// maxStream is the number of the controls of circles that are hit (300) in a
+// stream, less than 200 ms after a circle, for one replay: the circles that the
+// game judged lower than the simulation are mostly such ones.
+const maxStream = 20
 
 // maxSpin is the number of the controls of spinners for one replay (their
 // game_events hold every record of the spin, so there are few of them).
@@ -485,4 +496,14 @@ func clickTrace(h sim.Hit, radius, t float64, frames []replay.Frame) string {
 // that was too early (such controls show what the game does with the click).
 func earlyClick(h sim.Hit, _ []replay.Frame) bool {
 	return h.Clicked && h.Result == sim.Miss
+}
+
+// streamCircle tells whether a circle is a 300 that follows a circle by less
+// than 200 ms.
+func streamCircle(bm *osu.Beatmap, object int, h sim.Hit) bool {
+	if object == 0 || h.Result != sim.Great {
+		return false
+	}
+	p, o := bm.HitObjects[object-1], bm.HitObjects[object]
+	return !p.Type.IsHitSlider() && !p.Type.IsHitSpinner() && o.Time-p.Time < 200
 }
