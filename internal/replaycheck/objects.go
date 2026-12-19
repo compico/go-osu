@@ -104,7 +104,11 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	if !ok {
 		return nil, nil
 	}
-	nearFar, nearEasy := 0, 0
+	nearFar, nearEasy, nearSpin := 0, 0, 0
+	spinners := map[int]sim.SpinnerResult{}
+	for _, sp := range j.Spinners {
+		spinners[sp.Index] = sp
+	}
 	byObject := map[int]sim.Hit{}
 	for _, h := range j.Hits {
 		byObject[h.Index] = h
@@ -114,6 +118,10 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		s := resultName(e.result)
 		h := byObject[e.object]
 		if s == gj[pr[1]].name {
+			if e.spinner && nearSpin < maxSpin {
+				nearSpin++
+				near = append(near, spinnerRow(bm, mods, e.object, spinners[e.object], s, s, game))
+			}
 			// the controls for the rules of the end of a slider: the same result
 			// as in the game, with the cursor far from the ball at the tail
 			if h.Slider && h.Parts == 2 && h.Clicked && h.Result != sim.Miss {
@@ -127,6 +135,10 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 					}
 				}
 			}
+			continue
+		}
+		if e.spinner {
+			rows = append(rows, spinnerRow(bm, mods, e.object, spinners[e.object], s, gj[pr[1]].name, game))
 			continue
 		}
 		row := ObjRow{
@@ -156,6 +168,9 @@ const maxNear = 40
 // tail (under 1.6 radii) for one replay: to compare them with the sliders the
 // game judged lower than the simulation.
 const maxEasy = 15
+
+// maxSpin is the number of the controls of spinners for one replay.
+const maxSpin = 10
 
 // tailDistR is the distance of the cursor from the ball at the tail, in radii.
 func tailDistR(j sim.Judgement, object int) (float64, bool) {
@@ -383,4 +398,16 @@ func gameEvents(game []osg.Event, start, end float64) string {
 		prev = g
 	}
 	return sb.String()
+}
+
+// spinnerRow is a row for a spinner: Tail holds the turns, see
+// sim.SpinnerResult, and GameEvents the records of the game with the score of
+// the spinner.
+func spinnerRow(bm *osu.Beatmap, mods osu.Mod, object int, sp sim.SpinnerResult, simRes, gameRes string, game []osg.Event) ObjRow {
+	ho := bm.HitObjects[object]
+	return ObjRow{
+		Mods: mods, Object: object, Time: ho.Time, Spinner: true, Sim: simRes, Game: gameRes, Head: "-",
+		Tail:       fmt.Sprintf("dur=%.0f;od=%.1f;turns=%.2f;needed=%d", sp.Duration, sp.OD, sp.Turns, sp.Needed),
+		GameEvents: gameEvents(game, float64(ho.EndTime)-100, float64(ho.EndTime)),
+	}
 }
