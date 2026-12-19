@@ -64,6 +64,8 @@ type Hit struct {
 	Error float64
 	// Distance of the cursor from the object, in osu! pixels.
 	Distance float64
+	// X, Y is the position of the object (the stack and the flip of the mods).
+	X, Y float64
 	// Ball is the position of the ball of a slider at a time (nil for others), in
 	// osu! pixels of the playfield with the stack and the flip of the mods.
 	Ball func(t float64) (x, y float64)
@@ -187,7 +189,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 	}
 
 	record := func(o object, res Result, clicked bool, f replay.Frame, dist float64) {
-		h := Hit{Index: o.index, Slider: o.slider, Result: res, Clicked: clicked, Distance: dist}
+		h := Hit{Index: o.index, Slider: o.slider, Result: res, Clicked: clicked, Distance: dist, X: o.x, Y: o.y}
 		if clicked {
 			h.Time = f.Time
 			h.Error = (float64(f.Time) - o.time) / rate

@@ -104,7 +104,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	if !ok {
 		return nil, nil
 	}
-	nearFar, nearEasy, nearSpin := 0, 0, 0
+	nearFar, nearEasy, nearSpin, nearCirc := 0, 0, 0, 0
 	spinners := map[int]sim.SpinnerResult{}
 	for _, sp := range j.Spinners {
 		spinners[sp.Index] = sp
@@ -118,6 +118,16 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		s := resultName(e.result)
 		h := byObject[e.object]
 		if s == gj[pr[1]].name {
+			if !h.Slider && !e.spinner && nearCirc < maxCircle && earlyClick(h, frames) {
+				nearCirc++
+				row := ObjRow{Mods: mods, Object: e.object, Time: bm.HitObjects[e.object].Time, Sim: s, Game: s, Head: "-", DistR: h.Distance / j.Radius}
+				if h.Clicked {
+					row.Head = resultName(h.Result)
+					row.Error = h.Error
+				}
+				circleInfo(&row, bm, j, e.object, h, frames, game)
+				near = append(near, row)
+			}
 			if e.spinner && nearSpin < maxSpin {
 				nearSpin++
 				near = append(near, spinnerRow(bm, mods, e.object, spinners[e.object], s, s, game))
@@ -150,6 +160,9 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.Error = h.Error
 		}
 		row.DistR = h.Distance / j.Radius
+		if !h.Slider && !e.spinner {
+			circleInfo(&row, bm, j, e.object, h, frames, game)
+		}
 		if h.Slider {
 			row.Worst, row.Missed = partsInfo(j, e.object, float64(row.Time))
 			row.Tail = tailInfo(j, e.object, float64(row.Time), frames)
@@ -168,6 +181,10 @@ const maxNear = 40
 // tail (under 1.6 radii) for one replay: to compare them with the sliders the
 // game judged lower than the simulation.
 const maxEasy = 15
+
+// maxCircle is the number of the controls of circles with a click before the
+// window of the hit (same result in the game and in the simulation).
+const maxCircle = 20
 
 // maxSpin is the number of the controls of spinners for one replay (their
 // game_events hold every record of the spin, so there are few of them).
@@ -411,4 +428,52 @@ func spinnerRow(bm *osu.Beatmap, mods osu.Mod, object int, sp sim.SpinnerResult,
 		Tail:       fmt.Sprintf("dur=%.0f;od=%.1f;turns=%.2f;needed=%d", sp.Duration, sp.OD, sp.Turns, sp.Needed),
 		GameEvents: gameEvents(game, float64(ho.Time)+150, float64(ho.EndTime)),
 	}
+}
+
+// circleInfo fills the columns of a circle: Tail has the distance to the
+// previous object and its position, Trace every press of a key from 450 ms
+// before to 150 ms after the circle as ms from the circle:distance of the
+// cursor from it in radii:key, GameEvents the records of the game around it.
+func circleInfo(row *ObjRow, bm *osu.Beatmap, j sim.Judgement, object int, h sim.Hit, frames []replay.Frame, game []osg.Event) {
+	t := float64(row.Time)
+	prev := "none"
+	if object > 0 {
+		p := bm.HitObjects[object-1]
+		kind := "circle"
+		switch {
+		case p.Type.IsHitSlider():
+			kind = "slider"
+		case p.Type.IsHitSpinner():
+			kind = "spinner"
+		}
+		prev = fmt.Sprintf("%s@%d", kind, int(t)-p.EndTime)
+	}
+	row.Tail = fmt.Sprintf("prev=%s;pos=%.0f,%.0f;R=%.1f", prev, h.X, h.Y, j.Radius)
+	row.Trace = clickTrace(h, j.Radius, t, frames)
+	row.GameEvents = gameEvents(game, t, t)
+}
+
+// clickTrace lists the presses of the keys around a circle.
+func clickTrace(h sim.Hit, radius, t float64, frames []replay.Frame) string {
+	var b strings.Builder
+	var prev replay.Keys
+	for _, f := range frames {
+		pressed := f.Keys &^ prev
+		prev = f.Keys
+		ft := float64(f.Time)
+		if pressed == 0 || ft < t-450 || ft > t+150 {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('|')
+		}
+		fmt.Fprintf(&b, "%.0f:%.2f:%d", ft-t, math.Hypot(float64(f.X)-h.X, float64(f.Y)-h.Y)/radius, int(pressed))
+	}
+	return b.String()
+}
+
+// earlyClick tells whether the simulation made a miss of a circle by a click
+// that was too early (such controls show what the game does with the click).
+func earlyClick(h sim.Hit, _ []replay.Frame) bool {
+	return h.Clicked && h.Result == sim.Miss
 }
