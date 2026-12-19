@@ -19,7 +19,7 @@ func spin(perSecond float64) []replay.Frame {
 }
 
 func TestSpinnerTurnsPerSecond(t *testing.T) {
-	for od, want := range map[float64]float64{0: 1.5, 5: 2.5, 10: 3.5, 7.5: 3.0, 2.5: 2.0} {
+	for od, want := range map[float64]float64{0: 1.5, 5: 2.5, 10: 3.75, 7.5: 3.125, 2.5: 2.0} {
 		if got := spinnerTurnsPerSecond(od); math.Abs(got-want) > 1e-9 {
 			t.Errorf("OD %v: %v, want %v", od, got, want)
 		}
@@ -31,17 +31,24 @@ func TestSpinnerResult(t *testing.T) {
 	for _, c := range []struct {
 		perSecond float64
 		want      Result
-	}{{3, Great}, {2.5, Great}, {2.3, Ok}, {2.0, Meh}, {1.5, Miss}, {0, Miss}} {
-		r := spinnerResult(0, 500, 2500, 5, spin(c.perSecond))
+	}{{3.5, Great}, {3, Great}, {2.5, Ok}, {2.0, Meh}, {1.5, Meh}, {0.5, Miss}, {0, Miss}} {
+		r := spinnerResult(0, 500, 2500, 5, 1, spin(c.perSecond))
 		if r.Needed != 5 || r.Result != c.want {
 			t.Errorf("%v turns/s: needed %d, %v turns, %v, want %v", c.perSecond, r.Needed, r.Turns, r.Result, c.want)
 		}
 	}
 	// Turns in the other direction count too, and only the ones in the spinner.
-	if r := spinnerResult(0, 500, 2500, 5, spin(-3)); r.Result != Great {
+	if r := spinnerResult(0, 500, 2500, 5, 1, spin(-3)); r.Result != Great {
 		t.Errorf("backwards: %v", r.Result)
 	}
-	if r := spinnerResult(0, 500, 2500, 5, spin(3)); math.Abs(r.Turns-6) > 0.1 {
+	if r := spinnerResult(0, 500, 2500, 5, 1, spin(3)); math.Abs(r.Turns-6) > 0.1 {
 		t.Errorf("turns: %v", r.Turns)
+	}
+	// DT counts the turns 1.5 times, a spinner that needs no turns is a 300.
+	if r := spinnerResult(0, 500, 2500, 5, 1.5, spin(2.5)); r.Result != Great {
+		t.Errorf("DT: %v", r.Result)
+	}
+	if r := spinnerResult(0, 500, 600, 5, 1, spin(0)); r.Needed != 0 || r.Result != Great {
+		t.Errorf("short: %v", r.Result)
 	}
 }
