@@ -43,6 +43,10 @@ type ObjRow struct {
 	// Trace is the way of the cursor along the slider: for every frame from the
 	// start to the end of it, ms from the start:distance from the ball in radii:keys.
 	Trace string
+	// GameEvents are the records of the game's .osg around the slider: from
+	// 150 ms before its start to 100 ms after its end, each as
+	// ms from the start:combo before:score delta:counts changed (3=300 1=100 5=50 m=miss).
+	GameEvents string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -131,6 +135,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.Worst, row.Missed = partsInfo(j, e.object, float64(row.Time))
 			row.Tail = tailInfo(j, e.object, float64(row.Time), frames)
 			row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
+			row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 		}
 		rows = append(rows, row)
 	}
@@ -253,7 +258,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -265,7 +270,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents})
 	}
 	cw.Flush()
 	return cw.Error()
@@ -334,4 +339,35 @@ func alignJudgements(n, m int, dist func(i, j int) float64) ([][2]int, bool) {
 		out[l], out[r] = out[r], out[l]
 	}
 	return out, true
+}
+
+// gameEvents lists the records of the game around a slider, see
+// ObjRow.GameEvents.
+func gameEvents(game []osg.Event, start, end float64) string {
+	var sb strings.Builder
+	var prev osg.Event
+	for _, g := range game {
+		t := float64(g.Time)
+		if t >= start-150 && t <= end+100 {
+			var c string
+			if g.Count300 > prev.Count300 {
+				c += "3"
+			}
+			if g.Count100 > prev.Count100 {
+				c += "1"
+			}
+			if g.Count50 > prev.Count50 {
+				c += "5"
+			}
+			if g.CountMiss > prev.CountMiss {
+				c += "m"
+			}
+			if sb.Len() > 0 {
+				sb.WriteByte('|')
+			}
+			fmt.Fprintf(&sb, "%d:%d:%d:%s", int(t-start), g.Combo, int64(g.Score)-int64(prev.Score), c)
+		}
+		prev = g
+	}
+	return sb.String()
 }

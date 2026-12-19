@@ -61,7 +61,7 @@ func TestWriteRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
-	if len(lines) != 2 || lines[1] != "ab,64,3,1000,slider,300,100,300,-4.3,0.50,2,2,tail@100:0.40,,t=98," {
+	if len(lines) != 2 || lines[1] != "ab,64,3,1000,slider,300,100,300,-4.3,0.50,2,2,tail@100:0.40,,t=98,," {
 		t.Errorf("%q", lines)
 	}
 }
