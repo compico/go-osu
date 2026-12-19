@@ -446,7 +446,16 @@ func circleInfo(row *ObjRow, bm *osu.Beatmap, j sim.Judgement, object int, h sim
 		case p.Type.IsHitSpinner():
 			kind = "spinner"
 		}
-		prev = fmt.Sprintf("%s@%d", kind, int(t)-p.EndTime)
+		end := float64(p.EndTime)
+		if !p.Type.IsHitSpinner() {
+			end = float64(p.Time)
+		}
+		for _, ph := range j.Hits {
+			if ph.Index == object-1 && ph.Slider {
+				end = ph.End
+			}
+		}
+		prev = fmt.Sprintf("%s@%d", kind, int(t-end))
 	}
 	row.Tail = fmt.Sprintf("prev=%s;pos=%.0f,%.0f;R=%.1f", prev, h.X, h.Y, j.Radius)
 	row.Trace = clickTrace(h, j.Radius, t, frames)
