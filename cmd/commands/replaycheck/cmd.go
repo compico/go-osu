@@ -153,6 +153,7 @@ type result struct {
 	diffs  []string
 	size   int // the distance from the game, see replaycheck.Verdict
 	rows   []replaycheck.ObjRow
+	near   []replaycheck.ObjRow
 	failed bool // it could not be checked, diffs has the error
 }
 
@@ -190,7 +191,7 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 		case len(v.Diffs) == 0:
 			ok++
 		default:
-			found = append(found, result{opts: o, diffs: v.Diffs, size: v.Size, rows: v.Rows})
+			found = append(found, result{opts: o, diffs: v.Diffs, size: v.Size, rows: v.Rows, near: v.Near})
 		}
 	}
 	bar.Update(len(list), len(list), fmt.Sprintf("ok %d, skipped %d, differ %d", ok, skipped, len(found)))
@@ -269,7 +270,10 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 		return fmt.Errorf("replay-check: %w", err)
 	}
 
-	if err := writeObjects(outDir, found); err != nil {
+	if err := writeObjects(outDir, "objects.csv", found, func(r result) []replaycheck.ObjRow { return r.rows }); err != nil {
+		return fmt.Errorf("replay-check: %w", err)
+	}
+	if err := writeObjects(outDir, "tails.csv", found, func(r result) []replaycheck.ObjRow { return r.near }); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(outDir, "stats.txt"), []byte(st.String()), 0o644); err != nil {
@@ -292,18 +296,18 @@ func found2stats(found []result) []replaycheck.StatItem {
 	return out
 }
 
-// writeObjects writes objects.csv: every object of every replay (that is not
+// writeObjects writes objects.csv (and tails.csv, the controls for the end of a slider): every object of every replay (that is not
 // far from the game) whose result differs from the one of the game, with what
 // the simulation found out about it. It is small, unlike the replays.
-func writeObjects(outDir string, found []result) error {
-	f, err := os.Create(filepath.Join(outDir, "objects.csv"))
+func writeObjects(outDir, file string, found []result, pick func(result) []replaycheck.ObjRow) error {
+	f, err := os.Create(filepath.Join(outDir, file))
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 	header := true
 	for _, r := range found {
-		if len(r.rows) == 0 {
+		if len(pick(r)) == 0 {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(r.opts.Replay), filepath.Ext(r.opts.Replay))
@@ -318,8 +322,8 @@ func writeObjects(outDir string, found []result) error {
 		} else if len(name) > 8 {
 			name = name[:8]
 		}
-		rows := make([]replaycheck.ObjRow, len(r.rows))
-		copy(rows, r.rows)
+		rows := make([]replaycheck.ObjRow, len(pick(r)))
+		copy(rows, pick(r))
 		for i := range rows {
 			rows[i].Replay = name
 		}

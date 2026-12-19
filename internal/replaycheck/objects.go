@@ -62,7 +62,7 @@ func resultName(r sim.Result) string {
 // ones of the game, in the order of time, and returns the pairs that differ.
 // It returns nil when the numbers of the judgements are not equal (the pairs
 // would be wrong then).
-func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event, frames []replay.Frame) []ObjRow {
+func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event, frames []replay.Frame) (rows, near []ObjRow) {
 	type judged struct {
 		time    float64
 		object  int
@@ -95,20 +95,26 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	times := func(i, j int) float64 { return math.Abs(sj[i].time - gj[j].time) }
 	pairs, ok := alignJudgements(len(sj), len(gj), times)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	byObject := map[int]sim.Hit{}
 	for _, h := range j.Hits {
 		byObject[h.Index] = h
 	}
-	var rows []ObjRow
 	for _, pr := range pairs {
 		e := sj[pr[0]]
 		s := resultName(e.result)
+		h := byObject[e.object]
 		if s == gj[pr[1]].name {
+			// the controls for the rules of the end of a slider: the same result
+			// as in the game, with the cursor far from the ball at the tail
+			if h.Slider && h.Parts == 2 && h.Clicked && h.Result != sim.Miss && len(near) < maxNear {
+				if d, ok := tailDistR(j, e.object); ok && d >= 1.6 && d <= 3.2 {
+					near = append(near, nearRow(bm, mods, j, e.object, h, s, frames))
+				}
+			}
 			continue
 		}
-		h := byObject[e.object]
 		row := ObjRow{
 			Mods: mods, Object: e.object, Time: bm.HitObjects[e.object].Time, Slider: h.Slider, Spinner: e.spinner,
 			Sim: s, Game: gj[pr[1]].name, Head: "-", Parts: h.Parts, PartsHit: h.PartsHit,
@@ -124,7 +130,29 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 		}
 		rows = append(rows, row)
 	}
-	return rows
+	return rows, near
+}
+
+// maxNear is the number of the controls that are written for one replay.
+const maxNear = 40
+
+// tailDistR is the distance of the cursor from the ball at the tail, in radii.
+func tailDistR(j sim.Judgement, object int) (float64, bool) {
+	for i := range j.Events {
+		e := &j.Events[i]
+		if e.Object == object && e.Part == sim.PartTail {
+			return e.Distance / j.Radius, true
+		}
+	}
+	return 0, false
+}
+
+func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.Hit, result string, frames []replay.Frame) ObjRow {
+	row := ObjRow{Mods: mods, Object: object, Time: bm.HitObjects[object].Time, Slider: true, Sim: result, Game: result,
+		Head: resultName(h.Result), Error: h.Error, DistR: h.Distance / j.Radius, Parts: h.Parts, PartsHit: h.PartsHit}
+	row.Worst, row.Missed = partsInfo(j, object, float64(row.Time))
+	row.Tail = tailInfo(j, object, float64(row.Time), frames)
+	return row
 }
 
 // tailInfo describes the tail of a slider: its time from the start of the slider,
