@@ -31,6 +31,9 @@ type SpinnerResult struct {
 	Turns  float64
 	Needed int
 	Result Result
+	// OD (with the mods) and Duration in ms of the spinner.
+	OD       float64
+	Duration float64
 }
 
 // spinnerTurnsPerSecond is the least rate of turns for a 300.
@@ -46,7 +49,7 @@ func spinnerTurnsPerSecond(od float64) float64 {
 
 // spinnerResult judges a spinner from the start to the end (in ms of the map).
 func spinnerResult(index int, start, end, od float64, frames []replay.Frame) SpinnerResult {
-	r := SpinnerResult{Index: index}
+	r := SpinnerResult{Index: index, OD: od, Duration: end - start}
 	r.Needed = int((end - start) / 1000 * spinnerTurnsPerSecond(od))
 	tr := newTrack(frames)
 	var prev float64
