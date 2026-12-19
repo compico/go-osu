@@ -48,6 +48,14 @@ const missWindow = 400
 // the previous slider is not blocked by it (lab M: 0 ms is not blocked, 15 ms is).
 const sliderHandoff = 8
 
+// lockSlack is how many ms after its window the miss of an object is only
+// registered by the game: a click that comes just then is still for it (it is
+// not hit, so it locks the next object, and is lost). 300>miss circles of real
+// replays, 410 of 419 in streams, are clicked 0-4 ms after the end of the window
+// of the previous circle (per map the time from the previous circle to the click
+// is the same within 1-3 ms).
+const lockSlack = 4
+
 // Hit is what happened to one circle or the head of one slider.
 type Hit struct {
 	// Index is the index of the object in the beatmap.
@@ -216,7 +224,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			t := float64(f.Time)
 
 			// An object whose window has passed is a miss.
-			for len(pending) > 0 && pending[0].until < t {
+			for len(pending) > 0 && pending[0].until+lockSlack < t {
 				record(pending[0], Miss, false, f, 0)
 				pending = pending[1:]
 			}
@@ -224,6 +232,9 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 			for k, o := range pending {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
+				if t >= o.until && t <= o.until+lockSlack && !o.slider {
+					break // its miss is not made yet, the click is lost
+				}
 				if dt >= -j.Window50 && t < o.until {
 					if t < activeEnd && o.time >= activeEnd+sliderHandoff {
 						// Labs L, M, N, O (tosu stream) and 2b8dc7, 392e8a, 1a82c3: a click on
