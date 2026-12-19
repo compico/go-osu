@@ -76,6 +76,9 @@ type Verdict struct {
 	// maxRows; none when the replay has no .osg or its judgements cannot be
 	// paired with the ones of the simulation).
 	Rows []ObjRow
+	// Near are slider ends with the same result as in the game but with the cursor
+	// far from the ball (controls for the rules of the end of a slider).
+	Near []ObjRow
 }
 
 // Check simulates the replay and compares the result with what the game wrote
@@ -93,7 +96,7 @@ func Check(o Options) (Verdict, error) {
 	size := abs(c.Great-int(rp.Count300)) + abs(c.Ok-int(rp.Count100)) + abs(c.Meh-int(rp.Count50)) + abs(c.Miss-int(rp.CountMiss))
 	v := Verdict{Diffs: diffs(c, rp), Size: size}
 	if game != nil && len(v.Diffs) > 0 && size <= maxRows {
-		v.Rows = objectRows(bm, rp.Mods, j, game.Events, rp.Frames)
+		v.Rows, v.Near = objectRows(bm, rp.Mods, j, game.Events, rp.Frames)
 	}
 	return v, nil
 }
