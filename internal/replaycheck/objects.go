@@ -169,8 +169,9 @@ const maxNear = 40
 // game judged lower than the simulation.
 const maxEasy = 15
 
-// maxSpin is the number of the controls of spinners for one replay.
-const maxSpin = 10
+// maxSpin is the number of the controls of spinners for one replay (their
+// game_events hold every record of the spin, so there are few of them).
+const maxSpin = 3
 
 // tailDistR is the distance of the cursor from the ball at the tail, in radii.
 func tailDistR(j sim.Judgement, object int) (float64, bool) {
@@ -408,6 +409,6 @@ func spinnerRow(bm *osu.Beatmap, mods osu.Mod, object int, sp sim.SpinnerResult,
 	return ObjRow{
 		Mods: mods, Object: object, Time: ho.Time, Spinner: true, Sim: simRes, Game: gameRes, Head: "-",
 		Tail:       fmt.Sprintf("dur=%.0f;od=%.1f;turns=%.2f;needed=%d", sp.Duration, sp.OD, sp.Turns, sp.Needed),
-		GameEvents: gameEvents(game, float64(ho.EndTime)-100, float64(ho.EndTime)),
+		GameEvents: gameEvents(game, float64(ho.Time)+150, float64(ho.EndTime)),
 	}
 }
