@@ -392,3 +392,27 @@ func TestEarlyClickDuringPreviousSlider(t *testing.T) {
 		}
 	}
 }
+
+// A click that comes within lockSlack ms after the window of the previous
+// circle is lost (the game registers the miss of that circle a bit later), a
+// later one hits.
+func TestClickJustAfterPreviousWindow(t *testing.T) {
+	for _, tc := range []struct {
+		after int32
+		want  Result
+	}{{2, Miss}, {lockSlack + 8, Great}} {
+		bm := sliderMap(1)
+		bm.HitObjects = []osu.HitObject{{Time: 1000, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 100, Y: 100}}}
+		w := Judge(bm, 0, nil).Window50
+		at := int32(1000+w) + tc.after
+		bm.HitObjects = append(bm.HitObjects, osu.HitObject{Time: int(at) - 3, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 300, Y: 100}})
+		frames := []replay.Frame{
+			{Time: at - 10, X: 300, Y: 100},
+			{Time: at, X: 300, Y: 100, Keys: replay.M1},
+			{Time: at + 20, X: 300, Y: 100},
+		}
+		if got := Judge(bm, 0, frames).Hits[1].Result; got != tc.want {
+			t.Errorf("click %d ms after the window: %v, want %v", tc.after, got, tc.want)
+		}
+	}
+}
