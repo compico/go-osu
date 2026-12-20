@@ -104,6 +104,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	if !ok {
 		return nil, nil
 	}
+	orderSameRecord(pairs, func(i int) string { return resultName(sj[i].result) }, func(j int) (float64, *string) { return gj[j].time, &gj[j].name })
 	nearFar, nearEasy, nearSpin, nearCirc := 0, 0, 0, 0
 	spinners := map[int]sim.SpinnerResult{}
 	for _, sp := range j.Spinners {
@@ -485,4 +486,58 @@ func clickTrace(h sim.Hit, radius, t float64, frames []replay.Frame) string {
 // that was too early (such controls show what the game does with the click).
 func earlyClick(h sim.Hit, _ []replay.Frame) bool {
 	return h.Clicked && h.Result == sim.Miss
+}
+
+// orderSameRecord puts the judgements of one record of the game in the order
+// of the objects. A record has the counts after one event, and when it has two
+// judgements (the first record of a play always has two: the first circle and
+// the second one are in the record of the second), only the set of them is
+// known, not the order. The judgements that the simulation has too are given
+// to its objects first, then the rest in the order of the counts.
+func orderSameRecord(pairs [][2]int, simName func(i int) string, game func(j int) (float64, *string)) {
+	for a := 0; a < len(pairs); {
+		t, _ := game(pairs[a][1])
+		b := a + 1
+		for b < len(pairs) {
+			if tb, _ := game(pairs[b][1]); tb != t {
+				break
+			}
+			b++
+		}
+		if b-a > 1 {
+			names := make([]string, 0, b-a)
+			for k := a; k < b; k++ {
+				_, p := game(pairs[k][1])
+				names = append(names, *p)
+			}
+			used := make([]bool, len(names))
+			assigned := make([]string, b-a)
+			for k := a; k < b; k++ {
+				want := simName(pairs[k][0])
+				for q, n := range names {
+					if !used[q] && n == want {
+						used[q] = true
+						assigned[k-a] = n
+						break
+					}
+				}
+			}
+			q := 0
+			for k := range assigned {
+				if assigned[k] != "" {
+					continue
+				}
+				for used[q] {
+					q++
+				}
+				used[q] = true
+				assigned[k] = names[q]
+			}
+			for k := a; k < b; k++ {
+				_, p := game(pairs[k][1])
+				*p = assigned[k-a]
+			}
+		}
+		a = b
+	}
 }
