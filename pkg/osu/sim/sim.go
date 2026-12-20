@@ -58,12 +58,6 @@ const sliderHandoff = 8
 // of these ms.
 const lockSlack = 1
 
-// hitSlack (osu! pixels) is added to the radius of a circle for a click: the
-// game hits a little outside of it. Of the circles that the simulation missed and
-// the game hit (501 in the archive e1e7f6b9), 87 are clicked at 1.00 radius
-// (1.000-1.005) and 12 at 1.01, the number then falls to 5.
-const hitSlack = 0.2
-
 // Hit is what happened to one circle or the head of one slider.
 type Hit struct {
 	// Index is the index of the object in the beatmap.
@@ -250,7 +244,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 						// running (until its end), if the object starts after that end.
 						break
 					}
-					if dist > j.Radius+hitSlack {
+					if dist > j.Radius {
 						break // it is not hit, so it locks the rest until its window has passed
 					}
 					res := Meh
@@ -269,7 +263,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				}
 				if dt < 0 {
 					// The first object that is still to come locks the rest.
-					if dt >= -missWindow*rate && dist <= j.Radius+hitSlack && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
+					if dt >= -missWindow*rate && dist <= j.Radius && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
 						// (A click during the previous slider is lost, it is not a miss either:
 						// 217 of 322 circles with such a click were a 300 in the game, 32
 						// were a miss.)
