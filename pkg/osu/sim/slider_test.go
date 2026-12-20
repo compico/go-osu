@@ -400,7 +400,7 @@ func TestClickJustAfterPreviousWindow(t *testing.T) {
 	for _, tc := range []struct {
 		after int32
 		want  Result
-	}{{2, Miss}, {lockSlack + 8, Great}} {
+	}{{lockSlack, Miss}, {lockSlack + 8, Great}} {
 		bm := sliderMap(1)
 		bm.HitObjects = []osu.HitObject{{Time: 1000, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 100, Y: 100}}}
 		w := Judge(bm, 0, nil).Window50
