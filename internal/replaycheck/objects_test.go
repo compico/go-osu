@@ -65,3 +65,20 @@ func TestWriteRows(t *testing.T) {
 		t.Errorf("%q", lines)
 	}
 }
+
+func TestOrderSameRecord(t *testing.T) {
+	// The record of the second circle has a 300 and a 100 (the first circle too):
+	// the simulation has a 100 for the first one and a 300 for the second one.
+	sim := []string{"100", "300", "300"}
+	game := []struct {
+		time float64
+		name string
+	}{{4411, "300"}, {4411, "100"}, {4566, "300"}}
+	orderSameRecord([][2]int{{0, 0}, {1, 1}, {2, 2}}, func(i int) string { return sim[i] },
+		func(j int) (float64, *string) { return game[j].time, &game[j].name })
+	for i, want := range []string{"100", "300", "300"} {
+		if game[i].name != want {
+			t.Errorf("judgement %d: %v, want %v", i, game[i].name, want)
+		}
+	}
+}
