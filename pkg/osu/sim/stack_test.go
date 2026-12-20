@@ -53,7 +53,11 @@ func TestStackedObjectIsHitWhereItIsDrawn(t *testing.T) {
 
 // With HR the objects are flipped, the stack still moves them up and left.
 func TestStackWithHR(t *testing.T) {
-	m := newMap(circle(1000, 100, 100), circle(1100, 100, 100), circle(5000, 100, 100))
+	var objs []osu.HitObject
+	for i := 0; i < 12; i++ {
+		objs = append(objs, circle(1000+100*i, 100, 100))
+	}
+	m := newMap(append(objs, circle(9000, 100, 100))...)
 	m.StackLeniency = 1
 	j := Judge(m, osu.HR, nil)
 	off := j.stack[0]
