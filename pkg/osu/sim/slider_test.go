@@ -416,3 +416,23 @@ func TestClickJustAfterPreviousWindow(t *testing.T) {
 		}
 	}
 }
+
+// A click at the very edge of a circle (a hair outside of the radius) hits.
+func TestClickAtTheEdgeOfCircle(t *testing.T) {
+	for _, tc := range []struct {
+		out  float64
+		want Result
+	}{{0.1, Great}, {1.0, Miss}} {
+		bm := sliderMap(1)
+		bm.HitObjects = []osu.HitObject{{Time: 1000, Type: osu.HitNormal, Pos: vector2d.Vector2dd{X: 100, Y: 100}}}
+		r := Judge(bm, 0, nil).Radius
+		frames := []replay.Frame{
+			{Time: 990, X: float32(100 + r + tc.out), Y: 100},
+			{Time: 1000, X: float32(100 + r + tc.out), Y: 100, Keys: replay.M1},
+			{Time: 1020, X: float32(100 + r + tc.out), Y: 100},
+		}
+		if got := Judge(bm, 0, frames).Hits[0].Result; got != tc.want {
+			t.Errorf("%v px outside: %v, want %v", tc.out, got, tc.want)
+		}
+	}
+}
