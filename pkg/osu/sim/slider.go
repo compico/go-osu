@@ -163,8 +163,11 @@ func newSlider(bm *osu.Beatmap, states []timingState, ho osu.HitObject, flipY bo
 			s.elements = append(s.elements, element{spanStart + s.spanDur, PartRepeat})
 		}
 	}
+	// the game keeps the end of a slider as a whole millisecond, so the tail
+	// check happens up to 1 ms earlier than with the exact (float) end
 	total := s.spanDur * float64(s.spans)
-	s.elements = append(s.elements, element{s.start + math.Max(total/2, total-lastTickOffset), PartTail})
+	endTime := math.Floor(s.start + total)
+	s.elements = append(s.elements, element{math.Max(s.start+total/2, endTime-lastTickOffset), PartTail})
 	return s
 }
 
