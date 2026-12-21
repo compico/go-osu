@@ -49,6 +49,8 @@ type ObjRow struct {
 	GameEvents string
 	// Prev is the previous object of a slider, see prevInfo.
 	Prev string
+	// Clicks are the presses of the keys around the head of a slider, see clickTrace.
+	Clicks string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -172,6 +174,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 			row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 			row.Prev = prevInfo(bm, j, e.object, float64(row.Time))
+			row.Clicks = clickTrace(h, j.Radius, float64(row.Time), frames)
 		}
 		rows = append(rows, row)
 	}
@@ -213,6 +216,7 @@ func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.H
 	row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 	row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 	row.Prev = prevInfo(bm, j, object, float64(row.Time))
+	row.Clicks = clickTrace(h, j.Radius, float64(row.Time), frames)
 	return row
 }
 
@@ -309,7 +313,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev", "clicks"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -321,7 +325,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev, r.Clicks})
 	}
 	cw.Flush()
 	return cw.Error()
