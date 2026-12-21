@@ -47,6 +47,8 @@ type ObjRow struct {
 	// 150 ms before its start to 100 ms after its end, each as
 	// ms from the start:combo before:score delta:counts changed (3=300 1=100 5=50 m=miss).
 	GameEvents string
+	// Prev is the previous object of a slider, see prevInfo.
+	Prev string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -169,6 +171,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.Tail = tailInfo(j, e.object, float64(row.Time), frames)
 			row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 			row.GameEvents = gameEvents(game, float64(row.Time), h.End)
+			row.Prev = prevInfo(bm, j, e.object, float64(row.Time))
 		}
 		rows = append(rows, row)
 	}
@@ -209,6 +212,7 @@ func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.H
 	row.Tail = tailInfo(j, object, float64(row.Time), frames)
 	row.Trace = traceInfo(h, j.Radius, float64(row.Time), frames)
 	row.GameEvents = gameEvents(game, float64(row.Time), h.End)
+	row.Prev = prevInfo(bm, j, object, float64(row.Time))
 	return row
 }
 
@@ -305,7 +309,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -317,7 +321,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev})
 	}
 	cw.Flush()
 	return cw.Error()
@@ -437,6 +441,15 @@ func spinnerRow(bm *osu.Beatmap, mods osu.Mod, object int, sp sim.SpinnerResult,
 // cursor from it in radii:key, GameEvents the records of the game around it.
 func circleInfo(row *ObjRow, bm *osu.Beatmap, j sim.Judgement, object int, h sim.Hit, frames []replay.Frame, game []osg.Event) {
 	t := float64(row.Time)
+	prev := prevInfo(bm, j, object, t)
+	row.Tail = fmt.Sprintf("prev=%s;pos=%.0f,%.0f;R=%.1f", prev, h.X, h.Y, j.Radius)
+	row.Trace = clickTrace(h, j.Radius, t, frames)
+	row.GameEvents = gameEvents(game, t, t)
+}
+
+// prevInfo is the kind of the previous object and the time from its end to
+// the object (ms), as "circle@-120", or "none" for the first object.
+func prevInfo(bm *osu.Beatmap, j sim.Judgement, object int, t float64) string {
 	prev := "none"
 	if object > 0 {
 		p := bm.HitObjects[object-1]
@@ -458,9 +471,7 @@ func circleInfo(row *ObjRow, bm *osu.Beatmap, j sim.Judgement, object int, h sim
 		}
 		prev = fmt.Sprintf("%s@%d", kind, int(t-end))
 	}
-	row.Tail = fmt.Sprintf("prev=%s;pos=%.0f,%.0f;R=%.1f", prev, h.X, h.Y, j.Radius)
-	row.Trace = clickTrace(h, j.Radius, t, frames)
-	row.GameEvents = gameEvents(game, t, t)
+	return prev
 }
 
 // clickTrace lists the presses of the keys around a circle.
