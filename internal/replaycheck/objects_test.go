@@ -56,12 +56,12 @@ func TestStats(t *testing.T) {
 
 func TestWriteRows(t *testing.T) {
 	var b bytes.Buffer
-	err := WriteRows(&b, []ObjRow{{Replay: "ab", Mods: 64, Object: 3, Time: 1000, Slider: true, Sim: "300", Game: "100", Head: "300", Error: -4.26, DistR: 0.5, Parts: 2, PartsHit: 2, Worst: "tail@100:0.40", Tail: "t=98", Prev: "circle@-120", Clicks: "-5:0.30:1"}}, true)
+	err := WriteRows(&b, []ObjRow{{Replay: "ab", Mods: 64, Object: 3, Time: 1000, Slider: true, Sim: "300", Game: "100", Head: "300", Error: -4.26, DistR: 0.5, Parts: 2, PartsHit: 2, Worst: "tail@100:0.40", Tail: "t=98", Prev: "circle@-120", Clicks: "-5:0.30:1", Shape: "P;pts=2;len=105.0;rep=1"}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
-	if len(lines) != 2 || lines[1] != "ab,64,3,1000,slider,300,100,300,-4.3,0.50,2,2,tail@100:0.40,,t=98,,,circle@-120,-5:0.30:1" {
+	if len(lines) != 2 || lines[1] != "ab,64,3,1000,slider,300,100,300,-4.3,0.50,2,2,tail@100:0.40,,t=98,,,circle@-120,-5:0.30:1,P;pts=2;len=105.0;rep=1" {
 		t.Errorf("%q", lines)
 	}
 }

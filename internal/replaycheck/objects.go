@@ -51,6 +51,8 @@ type ObjRow struct {
 	Prev string
 	// Clicks are the presses of the keys around the head of a slider, see clickTrace.
 	Clicks string
+	// Shape is the curve of a slider: type, control points, length in px, repeats.
+	Shape string
 }
 
 // maxRows is the number of rows that are written for one replay; a replay that
@@ -175,6 +177,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 			row.Prev = prevInfo(bm, j, e.object, float64(row.Time))
 			row.Clicks = clickTrace(h, j.Radius, float64(row.Time), frames)
+			row.Shape = shapeInfo(bm.HitObjects[e.object])
 		}
 		rows = append(rows, row)
 	}
@@ -217,6 +220,7 @@ func nearRow(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, object int, h sim.H
 	row.GameEvents = gameEvents(game, float64(row.Time), h.End)
 	row.Prev = prevInfo(bm, j, object, float64(row.Time))
 	row.Clicks = clickTrace(h, j.Radius, float64(row.Time), frames)
+	row.Shape = shapeInfo(bm.HitObjects[object])
 	return row
 }
 
@@ -313,7 +317,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev", "clicks"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev", "clicks", "shape"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -325,7 +329,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev, r.Clicks})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev, r.Clicks, r.Shape})
 	}
 	cw.Flush()
 	return cw.Error()
@@ -476,6 +480,22 @@ func prevInfo(bm *osu.Beatmap, j sim.Judgement, object int, t float64) string {
 		prev = fmt.Sprintf("%s@%d", kind, int(t-end))
 	}
 	return prev
+}
+
+// shapeInfo describes the curve of a slider, e.g. "P;pts=2;len=105.0;rep=1".
+func shapeInfo(ho osu.HitObject) string {
+	kind := "?"
+	switch ho.CurveType {
+	case osu.PerfectCurve:
+		kind = "P"
+	case osu.LinearCurve:
+		kind = "L"
+	case osu.CatmullCurve:
+		kind = "C"
+	default:
+		kind = "B"
+	}
+	return fmt.Sprintf("%s;pts=%d;len=%.1f;rep=%d", kind, len(ho.Curves), ho.PixelLength, ho.Repeat)
 }
 
 // clickTrace lists the presses of the keys around a circle.
