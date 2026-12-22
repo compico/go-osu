@@ -241,6 +241,18 @@ func (tr track) at(t float64) (x, y float64, keys replay.Keys, ok bool) {
 	return float64(a.X) + k*float64(b.X-a.X), float64(a.Y) + k*float64(b.Y-a.Y), a.Keys, true
 }
 
+// stepAt is the cursor at t as the game has it: the position and the keys of
+// the last frame that is not after t, without moving between the frames.
+func (tr track) stepAt(t float64) (x, y float64, keys replay.Keys, ok bool) {
+	f := tr.frames
+	i := sort.Search(len(f), func(i int) bool { return float64(f[i].Time) > t })
+	if i == 0 {
+		return 0, 0, 0, false
+	}
+	a := f[i-1]
+	return float64(a.X), float64(a.Y), a.Keys, true
+}
+
 // followed tells for the times of the elements whether the ball is followed.
 // The state is carried over the frames of the replay: while a key is held the
 // follow is kept as long as the cursor is within followScale radii of the ball;
@@ -263,7 +275,8 @@ func (s *slider) followed(tr track, times []float64, radius float64) []bool {
 	tracking := false
 	k := 0
 	for _, t := range moments {
-		x, y, keys, ok := tr.at(t)
+		// between two frames the game still has the cursor of the last frame
+		x, y, keys, ok := tr.stepAt(t)
 		held := ok && keys&(replay.M1|replay.M2|replay.K1|replay.K2) != 0
 		r := radius
 		if tracking {

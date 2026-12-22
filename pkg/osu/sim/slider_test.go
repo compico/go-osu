@@ -416,3 +416,17 @@ func TestClickJustAfterPreviousWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestStepAt(t *testing.T) {
+	tr := track{[]replay.Frame{{Time: 0, X: 0, Y: 0, Keys: replay.M1}, {Time: 100, X: 100, Y: 50}}}
+	x, y, keys, ok := tr.stepAt(60)
+	if !ok || x != 0 || y != 0 || keys != replay.M1 {
+		t.Errorf("stepAt(60) = %v %v %v %v", x, y, keys, ok)
+	}
+	if x, _, _, _ := tr.at(60); x != 60 {
+		t.Errorf("at(60) moves between the frames: %v", x)
+	}
+	if _, _, _, ok := tr.stepAt(-1); ok {
+		t.Error("before the first frame")
+	}
+}
