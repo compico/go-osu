@@ -242,31 +242,23 @@ func (tr track) at(t float64) (x, y float64, keys replay.Keys, ok bool) {
 }
 
 // followed tells for the times of the elements whether the ball is followed.
-//
-// The game does not look at the time of an element but at the replay frames:
-// an element is judged by the first frame that is not before it, with the keys
-// and the cursor of that frame (a lab with frames 16 ms apart and a real replays
-// show it). The follow is carried over the frames: while a key is held it is
-// kept as long as the cursor is within followScale radii of the ball; when it
-// was lost, it is got back only within one radius. The follow of an element
-// is the one that was before its frame and still is at it, so the frame of the
-// element does not get the ball back.
+// The state is carried over the frames of the replay: while a key is held the
+// follow is kept as long as the cursor is within followScale radii of the ball;
+// when it was lost, it is got back only when the cursor is within one radius.
 func (s *slider) followed(tr track, times []float64, radius float64) []bool {
 	out := make([]bool, len(times))
 	if len(times) == 0 {
 		return out
 	}
 	last := times[len(times)-1]
-	// The moments to look at: the start, then the frames of the slider up to
-	// the first one that is not before the last element.
+	// The moments to look at: the start, the frames of the slider, the elements.
 	moments := []float64{s.start}
 	f := tr.frames
-	for i := sort.Search(len(f), func(i int) bool { return float64(f[i].Time) > s.start }); i < len(f); i++ {
+	for i := sort.Search(len(f), func(i int) bool { return float64(f[i].Time) > s.start }); i < len(f) && float64(f[i].Time) <= last; i++ {
 		moments = append(moments, float64(f[i].Time))
-		if float64(f[i].Time) >= last {
-			break
-		}
 	}
+	moments = append(moments, times...)
+	sort.Float64s(moments)
 
 	tracking := false
 	k := 0
@@ -274,20 +266,15 @@ func (s *slider) followed(tr track, times []float64, radius float64) []bool {
 		x, y, keys, ok := tr.at(t)
 		held := ok && keys&(replay.M1|replay.M2|replay.K1|replay.K2) != 0
 		r := radius
-		before := tracking
 		if tracking {
 			r *= followScale
 		}
 		ball := s.ballAt(t)
 		tracking = held && math.Hypot(x-ball.X, y-ball.Y) <= r
 		for k < len(times) && times[k] <= t {
-			out[k] = before && tracking
+			out[k] = tracking
 			k++
 		}
-	}
-	// elements after the last frame: the follow of the last frame
-	for ; k < len(times); k++ {
-		out[k] = tracking
 	}
 	return out
 }
