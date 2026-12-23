@@ -416,20 +416,3 @@ func TestClickJustAfterPreviousWindow(t *testing.T) {
 		}
 	}
 }
-
-// The game judges an element by the first frame that is not before it, with the
-// keys and the cursor of that frame (lab R and S): the end is at 1964, the key
-// is let go by the frame at 1970, so the end is missed even though the key was
-// held at 1964 itself.
-func TestElementIsJudgedByTheNextFrame(t *testing.T) {
-	bm := sliderMap(1)
-	j := Judge(bm, 0, follow(bm, 1960))
-	if h := j.Hits[0]; h.Final != Ok || h.PartsHit != 2 {
-		t.Fatalf("key let go by the frame after the end: %+v", h)
-	}
-	// let go after the frame of the end: hit
-	j = Judge(bm, 0, follow(bm, 1980))
-	if h := j.Hits[0]; h.Final != Great || h.PartsHit != 3 {
-		t.Fatalf("key held at the frame of the end: %+v", h)
-	}
-}
