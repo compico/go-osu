@@ -11,13 +11,12 @@ import (
 // the playfield while the spinner is on. The rules are the ones of the game
 // (stable, osu!lazer), checked on the .osg logs of 3600 spinners of real
 // replays:
-//   - the turns needed are (duration in seconds) * (turns per second) cut to a
-//     whole number, the turns per second are 1.5 at OD 0, 2.5 at OD 5 and 3.75
+//   - the turns needed are (duration in seconds) * (turns per second) + 0.5 cut to
+//     a whole number, the turns per second are 1.5 at OD 0, 2.5 at OD 5 and 3.75
 //     at OD 10 (the 90, 150 and 225 rpm of lazer);
 //   - the turns that the game counts are those of the cursor, multiplied by the
 //     clock rate (DT 1.5, HT 0.75), less spinSpinUp: the game does not count
-//     the first turn (the logs show a completed turn per 100 score points, and
-//     it is one less than the turns of the frames);
+//     the first half turn;
 //   - a spinner that needs no turns is a 300; the result is a 300 for all the
 //     turns needed, a 100 for one less, a 50 for a quarter of them, a miss
 //     otherwise.
@@ -26,7 +25,11 @@ import (
 
 // spinSpinUp is the turns that the game does not count at the start of a
 // spinner.
-const spinSpinUp = 1.0
+const spinSpinUp = 0.5
+
+// spinNeededRound is added to the turns needed before they are cut to a whole
+// number (the osu-wiki says: duration * rate + 0.5).
+const spinNeededRound = 0.5
 
 // spinnerCenter is the centre of the playfield in osu! pixels.
 var spinnerCenter = [2]float64{256, 192}
@@ -58,7 +61,7 @@ func spinnerTurnsPerSecond(od float64) float64 {
 // spinnerResult judges a spinner from the start to the end (in ms of the map).
 func spinnerResult(index int, start, end, od, rate float64, frames []replay.Frame) SpinnerResult {
 	r := SpinnerResult{Index: index, OD: od, Duration: end - start}
-	r.Needed = int((end-start)/1000*spinnerTurnsPerSecond(od) + 1e-4)
+	r.Needed = int((end-start)/1000*spinnerTurnsPerSecond(od) + spinNeededRound + 1e-4)
 	tr := newTrack(frames)
 	var prev float64
 	have := false
