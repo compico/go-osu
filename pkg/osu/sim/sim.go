@@ -181,9 +181,16 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 		if ho.Type.IsHitSpinner() {
 			continue
 		}
-		y := ho.Pos.Y + stack[i]
+		y := ho.Pos.Y
 		if mods&osu.HR != 0 {
 			y = 384 - y
+		}
+		// The stack moves a circle up and left also with HR, after the flip (labs V
+		// and X, played in stable). For a slider it is left as it was.
+		if ho.Type.IsHitSlider() && mods&osu.HR != 0 {
+			y = 384 - (ho.Pos.Y + stack[i])
+		} else {
+			y += stack[i]
 		}
 		until := float64(ho.Time) + j.Window50
 		end := float64(ho.Time)
