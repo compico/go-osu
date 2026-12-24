@@ -81,3 +81,39 @@ func TestStackWithHR(t *testing.T) {
 		t.Errorf("the click at the flipped stack: %v", got)
 	}
 }
+
+// With HR a stacked slider also moves up and left after the flip (lab Y, stable):
+// the cursor on the slider that is moved so, hits the head and follows it.
+func TestSliderStackWithHR(t *testing.T) {
+	bm := sliderMap(1)
+	for i := 0; i < 8; i++ {
+		bm.HitObjects = append(bm.HitObjects, circle(2200+80*i, 100, 100))
+	}
+	bm.StackLeniency = 1
+	j := Judge(bm, osu.HR, nil)
+	off := j.stack[0]
+	if off > -20 {
+		t.Fatalf("the stack of the slider: %v", off)
+	}
+	s := newSlider(bm, timingStates(bm.TimingPoints), bm.HitObjects[0], true)
+	s.offset = off
+	var frames []replay.Frame
+	for tm := int32(990); tm <= int32(s.end())+50; tm += 10 {
+		b := s.ballAt(float64(tm))
+		f := replay.Frame{Time: tm, X: float32(b.X), Y: float32(b.Y)}
+		if tm <= 2100 {
+			f.Keys = replay.M1
+		}
+		frames = append(frames, f)
+	}
+	if h := Judge(bm, osu.HR, frames).Hits[0]; h.Final != Great {
+		t.Fatalf("%+v", h)
+	}
+	// the place that is flipped together with the stack is a miss
+	for i := range frames {
+		frames[i].Y = float32(2*(384-100)-2*off) - frames[i].Y
+	}
+	if h := Judge(bm, osu.HR, frames).Hits[0]; h.Final == Great {
+		t.Fatalf("flipped stack: %+v", h)
+	}
+}
