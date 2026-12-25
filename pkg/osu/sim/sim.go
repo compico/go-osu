@@ -240,7 +240,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				if t >= o.until && t <= o.until+lockSlack && !o.slider {
 					break // its miss is not made yet, the click is lost
 				}
-				if dt >= -j.Window50 && t < o.until {
+				if dt > -j.Window50 && t < o.until {
 					if t < activeEnd && o.time >= activeEnd+sliderHandoff {
 						// Labs L, M, N, O (tosu stream) and 2b8dc7, 392e8a, 1a82c3: a click on
 						// a circle or a slider head is lost while the previous slider is still
