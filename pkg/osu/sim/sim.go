@@ -118,6 +118,9 @@ type Judgement struct {
 	// is the longest run of hit parts.
 	Events   []Event
 	MaxCombo int
+	// Lost are the clicks that the simulation loses because they come just after the
+	// window of an object that was not hit (lockSlack), see LostClick.
+	Lost []LostClick
 	// Rate is the clock rate of the mods.
 	Rate float64
 	// Radius of the objects in osu! pixels, and the windows (in ms of the map).
@@ -127,6 +130,17 @@ type Judgement struct {
 
 	stack []float64 // the offset of every hit object because of stacks
 	od    float64   // the overall difficulty with the mods
+}
+
+// LostClick is a click that the simulation loses, because it comes at the end of the
+// window of the circle Holder, that was not hit and locks the objects after it, while
+// the circle Next could be hit by it (it is in its window): the rule of lockSlack.
+type LostClick struct {
+	Holder, Next int
+	// Over is the time of the click after the end of the window of Holder, ms.
+	Over float64
+	// Distance of the click from Next, in osu! pixels.
+	Distance float64
 }
 
 // Judge matches the frames of a replay to the objects of a map.
@@ -245,6 +259,12 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				dt := t - o.time
 				dist := math.Hypot(float64(f.X)-o.x, float64(f.Y)-o.y)
 				if t >= o.until && t <= o.until+lockSlack && !o.slider {
+					if k+1 < len(pending) {
+						n := pending[k+1]
+						if t >= n.time-j.Window50 && t < n.until {
+							j.Lost = append(j.Lost, LostClick{o.index, n.index, t - o.until, math.Hypot(float64(f.X)-n.x, float64(f.Y)-n.y)})
+						}
+					}
 					break // its miss is not made yet, the click is lost
 				}
 				if dt > -j.Window50 && t < o.until {
