@@ -416,3 +416,34 @@ func TestClickJustAfterPreviousWindow(t *testing.T) {
 		}
 	}
 }
+
+// A head that is not hit breaks the combo when the first part after it is judged,
+// not when the window of the head ends (.osg of the game, replays 015cc356, 3800c740):
+// the break is before the part, so the part still counts for the new combo.
+func TestMissedHeadBreaksAtTheFirstPart(t *testing.T) {
+	bm := sliderMap(1)
+	frames := follow(bm, 2100)
+	for i := range frames {
+		if frames[i].Time < 1300 {
+			frames[i].Keys = 0
+		} else {
+			frames[i].Keys = replay.M1 | replay.K1
+		}
+	}
+	j := Judge(bm, 0, frames)
+	var head, tick Event
+	for _, e := range j.Events {
+		switch e.Part {
+		case PartHead:
+			head = e
+		case PartTick:
+			tick = e
+		}
+	}
+	if head.Time != tick.Time {
+		t.Errorf("the head miss is at %v, the first part at %v", head.Time, tick.Time)
+	}
+	if tick.Combo != 1 {
+		t.Errorf("combo after the first part: %d, want 1", tick.Combo)
+	}
+}

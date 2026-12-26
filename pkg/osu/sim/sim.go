@@ -400,6 +400,7 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 		if !h.Slider {
 			ev.Judged, ev.Result = true, h.Result
 		}
+		headEvent := len(j.Events)
 		j.Events = append(j.Events, ev)
 		h.Final, h.Parts = h.Result, 1
 		if h.Result != Miss {
@@ -423,6 +424,11 @@ func (j *Judgement) judgeParts(bm *osu.Beatmap, mods osu.Mod, frames []replay.Fr
 			continue
 		}
 		els := s.elements[1:]
+		if h.Result == Miss && len(els) > 0 {
+			// A head that is not hit breaks the combo when the first part after it
+			// is judged, not when the window of the head ends (.osg of the game).
+			j.Events[headEvent].Time = els[0].time
+		}
 		times := make([]float64, len(els))
 		for i, el := range els {
 			times[i] = el.time
