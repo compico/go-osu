@@ -277,7 +277,7 @@ func TestEarlyClickOnCircleIsMissAtClick(t *testing.T) {
 	}
 }
 
-// Labs AC and AD: the game takes a click up to ~0.01 px outside the radius.
+// Labs AC and AD: the game takes a click up to 1.0004 R from the centre.
 func TestRadiusSlack(t *testing.T) {
 	for _, c := range []struct {
 		d    float32
@@ -287,6 +287,22 @@ func TestRadiusSlack(t *testing.T) {
 		j := Judge(newMap(circle(1000, 100, 100)), 0, click(1000, x, 100))
 		if j.Hits[0].Result != c.want {
 			t.Errorf("%v px outside: %v, want %v", c.d, j.Hits[0].Result, c.want)
+		}
+	}
+}
+
+// Lab AD: at CS 7 (radius 23.04) 0.01 px outside is already a miss, so the slack is in
+// parts of the radius, not in pixels.
+func TestRadiusSlackIsRelative(t *testing.T) {
+	for _, c := range []struct {
+		d    float32
+		want Result
+	}{{0.005, Great}, {0.01, Miss}} {
+		bm := newMap(circle(1000, 100, 100))
+		bm.CircleSize = 7
+		x := float32(100+23.04) + c.d
+		if got := Judge(bm, 0, click(1000, x, 100)).Hits[0].Result; got != c.want {
+			t.Errorf("%v px outside at CS 7: %v, want %v", c.d, got, c.want)
 		}
 	}
 }
