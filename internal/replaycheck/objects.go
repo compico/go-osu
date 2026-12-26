@@ -498,7 +498,8 @@ func shapeInfo(ho osu.HitObject) string {
 	return fmt.Sprintf("%s;pts=%d;len=%.1f;rep=%d", kind, len(ho.Curves), ho.PixelLength, ho.Repeat)
 }
 
-// clickTrace lists the presses of the keys around a circle.
+// clickTrace lists the presses of the keys around a circle (the distance has four
+// decimals: the clicks that are a hair outside the radius are the point).
 func clickTrace(h sim.Hit, radius, t float64, frames []replay.Frame) string {
 	var b strings.Builder
 	var prev replay.Keys
@@ -512,7 +513,7 @@ func clickTrace(h sim.Hit, radius, t float64, frames []replay.Frame) string {
 		if b.Len() > 0 {
 			b.WriteByte('|')
 		}
-		fmt.Fprintf(&b, "%.0f:%.2f:%d", ft-t, math.Hypot(float64(f.X)-h.X, float64(f.Y)-h.Y)/radius, int(pressed))
+		fmt.Fprintf(&b, "%.0f:%.4f:%d", ft-t, math.Hypot(float64(f.X)-h.X, float64(f.Y)-h.Y)/radius, int(pressed))
 	}
 	return b.String()
 }
