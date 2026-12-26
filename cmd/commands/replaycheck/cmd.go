@@ -42,6 +42,7 @@ func init() {
 		&cli.BoolFlag{Name: "verbose", Usage: "list every hit"},
 		&cli.StringFlag{Name: "out", Value: "replay-check-out", Usage: "without --replay: the folder where every replay that differs from the game is collected (.osr, .osg, .osu and check.txt), and the archive <folder>.zip of it"},
 		&cli.StringSliceFlag{Name: "exclude", Usage: "without --replay: a folder that was collected before (replay-check-out of an earlier run): its replays are not collected again; can be given more than once"},
+		&cli.StringSliceFlag{Name: "only", Usage: "without --replay: collect only the replays whose file name starts with this (the first characters of the name are enough, and so is the name of objects.csv: 8 characters, a dash, the last 6); --limit and --exclude do not apply; can be given more than once"},
 		&cli.IntFlag{Name: "limit", Value: 20, Usage: "without --replay: how many of the replays that differ are collected, the ones nearest to the game first (0: all)"},
 	)
 
@@ -104,7 +105,7 @@ func run(ctx context.Context, c *cli.Command) error {
 		if c.String("map") != "" || c.String("osg") != "" {
 			return errors.New("replay-check: --map and --osg need --replay")
 		}
-		return checkAll(dataR, lookup, c.String("out"), c.Int("limit"), c.StringSlice("exclude"))
+		return checkAll(dataR, lookup, c.String("out"), c.Int("limit"), c.StringSlice("exclude"), c.StringSlice("only"))
 	} else {
 		opts.Replay = r
 		base := r[:len(r)-len(filepath.Ext(r))]
@@ -167,7 +168,7 @@ type result struct {
 // when limit is 0), and from the ones that could not be checked one for every
 // kind of error. summary.txt in outDir lists all that differ (* collected, - collected before and
 // given with --exclude).
-func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int, excludeDirs []string) error {
+func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int, excludeDirs, only []string) error {
 	tty := isTerminal(os.Stderr)
 
 	scan := replaycheck.NewProgress(os.Stderr, tty, "scan")
@@ -251,6 +252,17 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 		}
 	}
 	take := replaycheck.Select(items, limit, exclude)
+	if len(only) > 0 {
+		// the replays that are asked for by name, whatever their distance from the game
+		take = make([]bool, len(items))
+		for i, it := range items {
+			for _, prefix := range only {
+				if matchOnly(it.Name, prefix) {
+					take[i] = true
+				}
+			}
+		}
+	}
 
 	var collected int
 	for i, r := range found {
@@ -356,4 +368,19 @@ func buildStamp() string {
 		}
 	}
 	return "build " + rev + modified + "\n"
+}
+
+// matchOnly tells whether the name of a replay is the one that --only means: the start
+// of the name, or the "first8-last6" of the replay column of objects.csv.
+func matchOnly(name, want string) bool {
+	if want == "" {
+		return false
+	}
+	if strings.HasPrefix(name, want) {
+		return true
+	}
+	if i := strings.Index(want, "-"); i > 0 {
+		return strings.HasPrefix(name, want[:i]) && strings.HasSuffix(name, want[i+1:])
+	}
+	return false
 }
