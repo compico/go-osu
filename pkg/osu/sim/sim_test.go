@@ -306,3 +306,14 @@ func TestRadiusSlackIsRelative(t *testing.T) {
 		}
 	}
 }
+
+// The click at the end of the window of a circle that was not hit is lost (lockSlack), and
+// Judgement.Lost says so: the circle that held it, the one it would hit, when.
+func TestLostClickIsLogged(t *testing.T) {
+	bm := newMap(circle(1000, 100, 100), circle(1050, 300, 300))
+	w := int32(Judge(bm, 0, nil).Window50)
+	j := Judge(bm, 0, click(1000+w, 300, 300))
+	if len(j.Lost) != 1 || j.Lost[0].Holder != 0 || j.Lost[0].Next != 1 || j.Lost[0].Over != 0 {
+		t.Fatalf("%+v", j.Lost)
+	}
+}

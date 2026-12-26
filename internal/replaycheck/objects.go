@@ -36,6 +36,10 @@ type ObjRow struct {
 	// (kind@time from the start of the slider:distance in radii), and Missed
 	// are the parts the simulation missed, in the same form.
 	Worst, Missed string
+	// Lock is set when the simulation lost a click for this object because it came just
+	// after the window of the circle before it that was not hit (lockSlack):
+	// "over=1;dist=0.23" - ms after the window, the distance of the click in radii.
+	Lock string
 	// Tail is what is needed to try another rule for the end of the slider:
 	// the ball and the cursor at the time of the tail, and the frames of the
 	// replay around it (ms from the tail: x,y,keys).
@@ -116,6 +120,13 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 	for _, sp := range j.Spinners {
 		spinners[sp.Index] = sp
 	}
+	lock := map[int]string{}
+	for _, l := range j.Lost {
+		if _, ok := lock[l.Next]; !ok {
+			lock[l.Next] = fmt.Sprintf("over=%.0f;dist=%.2f", l.Over, l.Distance/j.Radius)
+		}
+	}
+	nearLock := 0
 	byObject := map[int]sim.Hit{}
 	for _, h := range j.Hits {
 		byObject[h.Index] = h
@@ -133,6 +144,15 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 					row.Error = h.Error
 				}
 				circleInfo(&row, bm, j, e.object, h, frames, game)
+				near = append(near, row)
+			}
+			if l, ok := lock[e.object]; ok && !e.spinner && nearLock < maxLock {
+				nearLock++
+				row := ObjRow{Mods: mods, Object: e.object, Time: bm.HitObjects[e.object].Time, Slider: h.Slider, Sim: s, Game: s, Head: "-", Lock: l, DistR: h.Distance / j.Radius}
+				if h.Clicked {
+					row.Head = resultName(h.Result)
+					row.Error = h.Error
+				}
 				near = append(near, row)
 			}
 			if e.spinner && nearSpin < maxSpin {
@@ -166,6 +186,7 @@ func objectRows(bm *osu.Beatmap, mods osu.Mod, j sim.Judgement, game []osg.Event
 			row.Head = resultName(h.Result)
 			row.Error = h.Error
 		}
+		row.Lock = lock[e.object]
 		row.DistR = h.Distance / j.Radius
 		if !h.Slider && !e.spinner {
 			circleInfo(&row, bm, j, e.object, h, frames, game)
@@ -195,6 +216,10 @@ const maxEasy = 15
 // maxCircle is the number of the controls of circles with a click before the
 // window of the hit (same result in the game and in the simulation).
 const maxCircle = 20
+
+// maxLock is the number of the controls with a lost click (same result in the game and
+// in the simulation) for one replay.
+const maxLock = 20
 
 // maxSpin is the number of the controls of spinners for one replay (their
 // game_events hold every record of the spin, so there are few of them).
@@ -317,7 +342,7 @@ func partName(p sim.Part) string {
 func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 	cw := csv.NewWriter(w)
 	if header {
-		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev", "clicks", "shape"})
+		cw.Write([]string{"replay", "mods", "object", "time", "kind", "sim", "game", "head", "head_error_ms", "head_dist_r", "parts", "parts_hit", "worst_hit_part", "missed_parts", "tail", "trace", "game_events", "prev", "clicks", "shape", "lock"})
 	}
 	for _, r := range rows {
 		kind := "circle"
@@ -329,7 +354,7 @@ func WriteRows(w io.Writer, rows []ObjRow, header bool) error {
 		}
 		cw.Write([]string{r.Replay, strconv.Itoa(int(r.Mods)), strconv.Itoa(r.Object), strconv.Itoa(r.Time), kind, r.Sim, r.Game, r.Head,
 			strconv.FormatFloat(math.Round(r.Error*10)/10, 'f', 1, 64), strconv.FormatFloat(r.DistR, 'f', 2, 64),
-			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev, r.Clicks, r.Shape})
+			strconv.Itoa(r.Parts), strconv.Itoa(r.PartsHit), r.Worst, r.Missed, r.Tail, r.Trace, r.GameEvents, r.Prev, r.Clicks, r.Shape, r.Lock})
 	}
 	cw.Flush()
 	return cw.Error()
