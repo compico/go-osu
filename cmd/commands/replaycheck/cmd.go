@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -276,7 +277,7 @@ func checkAll(dataR string, lookup replaycheck.Lookup, outDir string, limit int,
 	if err := writeObjects(outDir, "tails.csv", found, func(r result) []replaycheck.ObjRow { return r.near }); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(outDir, "stats.txt"), []byte(st.String()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(outDir, "stats.txt"), []byte(buildStamp()+st.String()), 0o644); err != nil {
 		return fmt.Errorf("replay-check: %w", err)
 	}
 
@@ -333,4 +334,26 @@ func writeObjects(outDir, file string, found []result, pick func(result) []repla
 		header = false
 	}
 	return nil
+}
+
+// buildStamp is the first line of stats.txt: which commit the binary was built from, so
+// that it is clear which version of the simulation produced the numbers.
+func buildStamp() string {
+	rev, modified := "unknown", ""
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				rev = s.Value
+				if len(rev) > 9 {
+					rev = rev[:9]
+				}
+			case "vcs.modified":
+				if s.Value == "true" {
+					modified = " (there are uncommitted changes)"
+				}
+			}
+		}
+	}
+	return "build " + rev + modified + "\n"
 }
