@@ -130,6 +130,12 @@ type Judgement struct {
 }
 
 // Judge matches the frames of a replay to the objects of a map.
+// radiusSlack is how far outside the radius (in osu! pixels) the game still counts a
+// click as a hit. Labs AC (CS 4) and AD (CS 7), stable: a click 0.01 px outside is a hit
+// at CS 4 and a miss at CS 7, 0.02 px is a miss at both (the positions in the replay are
+// rounded to 0.01); a real replay has a hit at 0.0085 px. It is only float noise.
+const radiusSlack = 0.01
+
 func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 	cs, od, ar := bm.CircleSize, bm.OverallDifficulty, bm.ApproachRate
 	switch {
@@ -247,7 +253,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 						// running (until its end), if the object starts after that end.
 						break
 					}
-					if dist > j.Radius {
+					if dist > j.Radius+radiusSlack {
 						break // it is not hit, so it locks the rest until its window has passed
 					}
 					res := Meh
@@ -266,7 +272,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				}
 				if dt < 0 {
 					// The first object that is still to come locks the rest.
-					if dt >= -missWindow*rate && dist <= j.Radius && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
+					if dt >= -missWindow*rate && dist <= j.Radius+radiusSlack && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
 						// (A click during the previous slider is lost, it is not a miss either:
 						// 217 of 322 circles with such a click were a 300 in the game, 32
 						// were a miss.)
