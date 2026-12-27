@@ -60,6 +60,65 @@ func stackOffsets(bm *osu.Beatmap, states []timingState, cs, ar float64) []float
 
 	height := make([]int, n)
 	threshold := preempt(ar) * bm.StackLeniency
+	if bm.Format < 6 {
+		// Maps of the old formats are stacked by the old algorithm.
+		oneSpanEnd := make([]point, n)
+		for i, ho := range bm.HitObjects {
+			oneSpanEnd[i] = pos[i]
+			if slider[i] {
+				if s := newSlider(bm, states, ho, false); s != nil {
+					last := s.path[len(s.path)-1]
+					oneSpanEnd[i] = point{last.X, last.Y}
+				}
+			}
+		}
+		stackOld(height, pos, oneSpanEnd, slider, end, start, threshold)
+	} else {
+		stackNew(height, pos, endPos, start, end, spinner, slider, threshold)
+	}
+
+	scale := (1 - 0.7*(cs-5)/5) / 2
+	out := make([]float64, n)
+	for i, h := range height {
+		out[i] = float64(h) * scale * -6.4
+	}
+	return out
+}
+
+// stackOld is the stacking of the beatmaps of format below 6 (lazer
+// applyStackingOld). The objects that lie at the end of a one-span slider are
+// moved down and right: a later circle gets a lower height than the one
+// before it (labs: replays of a map of format v5, a stack of 12 circles).
+func stackOld(height []int, pos, oneSpanEnd []point, slider []bool, end, start []float64, threshold float64) {
+	n := len(height)
+	for i := 0; i < n; i++ {
+		if height[i] != 0 && !slider[i] {
+			continue
+		}
+		startTime := end[i]
+		sliderStack := 0
+		for j := i + 1; j < n; j++ {
+			if start[j]-threshold > startTime {
+				break
+			}
+			pos2 := pos[i]
+			if slider[i] {
+				pos2 = oneSpanEnd[i]
+			}
+			if dist(pos[j], pos[i]) < stackDistance {
+				height[i]++
+				startTime = end[j]
+			} else if dist(pos[j], pos2) < stackDistance {
+				sliderStack++
+				height[j] -= sliderStack
+				startTime = end[j]
+			}
+		}
+	}
+}
+
+func stackNew(height []int, pos, endPos []point, start, end []float64, spinner, slider []bool, threshold float64) {
+	n := len(height)
 	for i := n - 1; i > 0; i-- {
 		if height[i] != 0 || spinner[i] {
 			continue
@@ -103,11 +162,4 @@ func stackOffsets(bm *osu.Beatmap, states []timingState, cs, ar float64) []float
 			}
 		}
 	}
-
-	scale := (1 - 0.7*(cs-5)/5) / 2
-	out := make([]float64, n)
-	for i, h := range height {
-		out[i] = float64(h) * scale * -6.4
-	}
-	return out
 }

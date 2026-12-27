@@ -117,3 +117,35 @@ func TestSliderStackWithHR(t *testing.T) {
 		t.Fatalf("flipped stack: %+v", h)
 	}
 }
+
+// A map of format below 6 is stacked by the old algorithm: circles that lie at
+// the end of one span of a slider (the slider has 2 spans, so it ends at its
+// head) are moved down and right, the later the more (replays of a map of
+// format v5, a stack of 12 circles).
+func TestStackOldFormat(t *testing.T) {
+	sl := sliderMap(2).HitObjects[0]
+	mk := func(format int) *osu.Beatmap {
+		m := sliderMap(2)
+		m.HitObjects = []osu.HitObject{sl, circle(3100, 200, 100), circle(3180, 200, 100), circle(3260, 200, 100)}
+		m.StackLeniency, m.ApproachRate, m.Format = 0.5, 5, format
+		return m
+	}
+	m := mk(5)
+	off := stackOffsets(m, timingStates(m.TimingPoints), 4, 5)
+	u := 0.57 * -6.4
+	want := []float64{0, -1 * u, -2 * u, -3 * u}
+	for i := range want {
+		if math.Abs(off[i]-want[i]) > 1e-9 {
+			t.Fatalf("v5: %v, want %v", off, want)
+		}
+	}
+	// The new algorithm: the earlier circle is higher in the stack.
+	m = mk(14)
+	off = stackOffsets(m, timingStates(m.TimingPoints), 4, 5)
+	want = []float64{0, 2 * u, u, 0}
+	for i := range want {
+		if math.Abs(off[i]-want[i]) > 1e-9 {
+			t.Fatalf("v14: %v, want %v", off, want)
+		}
+	}
+}
