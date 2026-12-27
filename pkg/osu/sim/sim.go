@@ -41,7 +41,9 @@ func (r Result) String() string {
 	return [...]string{"miss", "50", "100", "300"}[r]
 }
 
-// missWindow is how early a click on an object is a miss, in ms.
+// missWindow is how early a click on an object is a miss, in ms of the map: the clock
+// rate does not change it, and exactly this early is not a miss any more (labs AE and AF,
+// stable: without mods and with DT a click 399 ms before is a miss, 400 ms before is not).
 const missWindow = 400
 
 // sliderHandoff (ms): an object that starts no later than this after the end of
@@ -273,7 +275,7 @@ func Judge(bm *osu.Beatmap, mods osu.Mod, frames []replay.Frame) Judgement {
 				}
 				if dt < 0 {
 					// The first object that is still to come locks the rest.
-					if dt >= -missWindow*rate && dist <= j.Radius*radiusScale && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
+					if dt > -missWindow && dist <= j.Radius*radiusScale && !(t < activeEnd && o.time >= activeEnd+sliderHandoff) {
 						// (A click during the previous slider is lost, it is not a miss either:
 						// 217 of 322 circles with such a click were a 300 in the game, 32
 						// were a miss.)
