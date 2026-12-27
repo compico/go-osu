@@ -306,3 +306,19 @@ func TestRadiusSlackIsRelative(t *testing.T) {
 		}
 	}
 }
+
+// Labs AE and AF: a click on the circle that is 399 ms early is a miss, 400 ms is not, and
+// DT does not move that (the click on time after it is a 300).
+func TestEarlyMissWindow(t *testing.T) {
+	for _, c := range []struct {
+		mods osu.Mod
+		e    int32
+		want Result
+	}{{0, 399, Miss}, {0, 400, Great}, {osu.DT, 399, Miss}, {osu.DT, 400, Great}, {osu.DT, 600, Great}} {
+		bm := newMap(circle(2000, 100, 100))
+		frames := append(click(2000-c.e, 100, 100), click(2000, 100, 100)...)
+		if got := Judge(bm, c.mods, frames).Hits[0].Result; got != c.want {
+			t.Errorf("mods %v, %d ms early: %v, want %v", c.mods, c.e, got, c.want)
+		}
+	}
+}
