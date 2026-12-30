@@ -84,6 +84,7 @@ func (s *Server) RegisterRoutes(
 	osuQueueAdjacentHandler *osuapi.OsuQueueAdjacentHandler,
 	osuSongsSearchHandler *osuapi.OsuSongsSearchHandler,
 	osuStrainsHandler *osuapi.OsuStrainsHandler,
+	osuReplaysHandler *osuapi.OsuReplaysHandler,
 ) {
 	s.apiRouter = s.app.Group("/api")
 
@@ -105,6 +106,11 @@ func (s *Server) RegisterRoutes(
 		cors.New(), // the default config allows every origin
 		osuStrainsHandler.Handle,
 	)
+
+	s.apiRouter.Get("/osu/songs/:difficulty_id<int>/replays", osuReplaysHandler.OfBeatmap)
+	s.apiRouter.Get("/osu/replays/scan", osuReplaysHandler.ScanStatus)
+	s.apiRouter.Post("/osu/replays/scan", osuReplaysHandler.Scan)
+	s.apiRouter.Get("/osu/replays/:name", osuReplaysHandler.Get)
 
 	s.apiRouter.Get("/osu/bg/:beatmap_id<int>.jpg", osuGetBackgroundHandler.Handle)
 	s.app.Get("/ws", rt.Handler())

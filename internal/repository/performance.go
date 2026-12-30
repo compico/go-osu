@@ -58,6 +58,15 @@ func (r *PerformanceRepo) Get(ctx context.Context, replayName string) (*model.Re
 	return &rows[0], nil
 }
 
+// Count returns the number of the calculated replays.
+func (r *PerformanceRepo) Count(ctx context.Context) (int, error) {
+	var n int
+	if err := r.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM replay_performance`); err != nil {
+		return 0, fmt.Errorf("count replay_performance: %w", err)
+	}
+	return n, nil
+}
+
 // BeatmapRef is the part of a beatmap that is needed to read its .osu file.
 type BeatmapRef struct {
 	ID         int32
