@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/compico/go-osu/internal/model"
 	"github.com/compico/go-osu/internal/osg"
@@ -60,6 +59,9 @@ func NewReplayScanner(osuSvc *Osu, repos *repository.Repos, logger *slog.Logger)
 	}
 }
 
+// ErrScanRunning is returned by Scan when another scan is going on.
+var ErrScanRunning = errors.New("a replay scan is already running")
+
 // ScanResult says what a scan did.
 type ScanResult struct {
 	// Seen is the number of replays that it looked at.
@@ -100,8 +102,12 @@ func parseReplayName(name string) (replayFile, bool) {
 
 // Scan looks at the replays of Data/r. With full, all of them are looked at,
 // otherwise only the ones newer than the last scan.
+//
+// Only one scan runs at a time: a second one gets ErrScanRunning.
 func (s *ReplayScanner) Scan(ctx context.Context, full bool) (ScanResult, error) {
-	s.mu.Lock()
+	if !s.mu.TryLock() {
+		return ScanResult{}, ErrScanRunning
+	}
 	defer s.mu.Unlock()
 
 	var res ScanResult
@@ -276,7 +282,7 @@ func (s *ReplayScanner) calculate(dir string, rf replayFile, index map[model.MD5
 		ReplayName:  rf.name,
 		BeatmapID:   ref.ID,
 		Mods:        int32(rp.Mods),
-		PlayedAt:    time.Unix(rf.filetime/1e7-filetimeToUnix, 0).Unix(),
+		PlayedAt:    FiletimeToUnix(rf.filetime),
 		CalcVersion: performance.Version,
 		Score:       rp.Score.Score,
 		MaxCombo:    rp.MaxCombo,
@@ -311,3 +317,67 @@ func (s *ReplayScanner) calculate(dir string, rf replayFile, index map[model.MD5
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// ReplaysOfBeatmap returns the calculated replays of one beatmap, newest first.
+func (s *ReplayScanner) ReplaysOfBeatmap(ctx context.Context, beatmapID int32) ([]model.ReplayPerformance, error) {
+	return s.repos.Performance.ForBeatmap(ctx, beatmapID)
+}
+
+// Replay returns one calculated replay by its name, nil if there is none.
+func (s *ReplayScanner) Replay(ctx context.Context, name string) (*model.ReplayPerformance, error) {
+	return s.repos.Performance.Get(ctx, name)
+}
+
+// ReplayPage is a page of all the calculated replays.
+type ReplayPage struct {
+	Total int
+	Items []repository.ReplayListItem
+}
+
+// ListReplays returns a page of all the calculated replays of the library,
+// the newest first (by the time of the play), with the beatmaps they were
+// played on, and the total number of them.
+func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int) (ReplayPage, error) {
+	total, err := s.repos.Performance.Count(ctx)
+	if err != nil {
+		return ReplayPage{}, err
+	}
+	items, err := s.repos.Performance.List(ctx, limit, offset)
+	if err != nil {
+		return ReplayPage{}, err
+	}
+	return ReplayPage{Total: total, Items: items}, nil
+}
+
+// ScanStatus is the state of the scanner.
+type ScanStatus struct {
+	Running      bool
+	LastFiletime int64
+	Replays      int
+}
+
+// Status says whether a scan is going on, how far the scans have come and how
+// many replays are calculated.
+func (s *ReplayScanner) Status(ctx context.Context) (ScanStatus, error) {
+	var st ScanStatus
+	if s.mu.TryLock() {
+		s.mu.Unlock()
+	} else {
+		st.Running = true
+	}
+	v, err := s.repos.Settings.Value(ctx, settingReplayScan)
+	if err != nil {
+		return st, err
+	}
+	st.LastFiletime, _ = strconv.ParseInt(v, 10, 64)
+	st.Replays, err = s.repos.Performance.Count(ctx)
+	return st, err
+}
+
+// FiletimeToUnix converts a FILETIME (100 ns since 1601) to unix seconds.
+func FiletimeToUnix(ft int64) int64 {
+	if ft <= 0 {
+		return 0
+	}
+	return ft/1e7 - filetimeToUnix
+}

@@ -77,9 +77,11 @@ func run(ctx context.Context, c *cli.Command) error {
 	osuQueueAdjacentHandler := osuapi.NewOsuQueueAdjacentHandler(repos)
 	osuSongsSearchHandler := osuapi.NewOsuSongsSearchHandler(repos)
 	osuStrainsHandler := osuapi.NewOsuStrainsHandler(osuService)
+	replayScanner := service.NewReplayScanner(osuService, repos, slogger)
+	osuReplaysHandler := osuapi.NewOsuReplaysHandler(replayScanner)
 
 	http := httpserver.New(cfg, slogger)
-	http.RegisterRoutes(rt, viteView, osuSongHandler, osuTrackStreamHandler, osuGetBackgroundHandler, osuQueueAdjacentHandler, osuSongsSearchHandler, osuStrainsHandler)
+	http.RegisterRoutes(rt, viteView, osuSongHandler, osuTrackStreamHandler, osuGetBackgroundHandler, osuQueueAdjacentHandler, osuSongsSearchHandler, osuStrainsHandler, osuReplaysHandler)
 
 	g, gCtx := errgroup.WithContext(ctx)
 
@@ -93,7 +95,6 @@ func run(ctx context.Context, c *cli.Command) error {
 	go rt.DrainLogs(gCtx, browserHandler.Chan())
 
 	progress := make(chan service.ProgressEvent, 1024)
-	replayScanner := service.NewReplayScanner(osuService, repos, slogger)
 	syncService := service.NewSyncer(osuService, repos, slogger, service.WithProgress(progress), service.WithReplayScanner(replayScanner))
 
 	go realtime.Drain(rt, gCtx, realtime.ProgressChannel, progress)
