@@ -1,0 +1,86 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/compico/go-osu/internal/database"
+	"github.com/compico/go-osu/internal/model"
+)
+
+type PerformanceRepo struct {
+	db *database.DB
+}
+
+func NewPerformanceRepo(db *database.DB) *PerformanceRepo {
+	return &PerformanceRepo{db: db}
+}
+
+func (r *PerformanceRepo) UpsertBatch(ctx context.Context, rows []model.ReplayPerformance) error {
+	return r.db.UpsertBatch(ctx, "replay_performance", []string{"replay_name"}, rows)
+}
+
+// Versions returns replay_name -> calc_version for every stored replay, to find
+// the replays that are not calculated yet or by an older version.
+func (r *PerformanceRepo) Versions(ctx context.Context) (map[string]int32, error) {
+	var rows []struct {
+		Name    string `db:"replay_name"`
+		Version int32  `db:"calc_version"`
+	}
+	if err := r.db.SelectContext(ctx, &rows, `SELECT replay_name, calc_version FROM replay_performance`); err != nil {
+		return nil, fmt.Errorf("list replay_performance: %w", err)
+	}
+	out := make(map[string]int32, len(rows))
+	for _, row := range rows {
+		out[row.Name] = row.Version
+	}
+	return out, nil
+}
+
+// ForBeatmap returns the replays of one beatmap, the newest first.
+func (r *PerformanceRepo) ForBeatmap(ctx context.Context, beatmapID int32) ([]model.ReplayPerformance, error) {
+	var rows []model.ReplayPerformance
+	if err := r.db.SelectContext(ctx, &rows, `SELECT * FROM replay_performance WHERE beatmap_id = ? ORDER BY played_at DESC`, beatmapID); err != nil {
+		return nil, fmt.Errorf("get replay_performance for beatmap %d: %w", beatmapID, err)
+	}
+	return rows, nil
+}
+
+// Get returns one replay, or nil if it is not stored.
+func (r *PerformanceRepo) Get(ctx context.Context, replayName string) (*model.ReplayPerformance, error) {
+	var rows []model.ReplayPerformance
+	if err := r.db.SelectContext(ctx, &rows, `SELECT * FROM replay_performance WHERE replay_name = ?`, replayName); err != nil {
+		return nil, fmt.Errorf("get replay_performance %s: %w", replayName, err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// BeatmapRef is the part of a beatmap that is needed to read its .osu file.
+type BeatmapRef struct {
+	ID         int32
+	FolderName string
+	File       string
+}
+
+// MD5Index returns the beatmaps by the md5 hash of their .osu file, which is
+// what the header of a replay has. If two stored beatmaps have the same hash the
+// one with the greater id is kept.
+func (r *BeatmapRepo) MD5Index(ctx context.Context) (map[model.MD5Hash]BeatmapRef, error) {
+	var rows []struct {
+		ID     int32         `db:"beatmap_id"`
+		Hash   model.MD5Hash `db:"md5_hash"`
+		Folder string        `db:"folder_name"`
+		File   string        `db:"name_of_the_osu_file"`
+	}
+	if err := r.db.SelectContext(ctx, &rows, `SELECT beatmap_id, md5_hash, folder_name, name_of_the_osu_file FROM beatmaps ORDER BY beatmap_id`); err != nil {
+		return nil, fmt.Errorf("list beatmap hashes: %w", err)
+	}
+	out := make(map[model.MD5Hash]BeatmapRef, len(rows))
+	for _, row := range rows {
+		out[row.Hash] = BeatmapRef{ID: row.ID, FolderName: row.Folder, File: row.File}
+	}
+	return out, nil
+}

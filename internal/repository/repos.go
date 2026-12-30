@@ -7,6 +7,7 @@ type Repos struct {
 	BeatmapSets *BeatmapSetRepo
 	Beatmaps    *BeatmapRepo
 	Skills      *SkillRepo
+	Performance *PerformanceRepo
 }
 
 func New(db *database.DB) *Repos {
@@ -15,5 +16,6 @@ func New(db *database.DB) *Repos {
 		BeatmapSets: NewBeatmapSetRepo(db),
 		Beatmaps:    NewBeatmapRepo(db),
 		Skills:      NewSkillRepo(db),
+		Performance: NewPerformanceRepo(db),
 	}
 }

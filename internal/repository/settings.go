@@ -82,3 +82,28 @@ func (r *SettingsRepo) Save(ctx context.Context, s *model.AppSettings) error {
 
 	return tx.Commit()
 }
+
+// Value returns one setting, "" if it is not set.
+func (r *SettingsRepo) Value(ctx context.Context, key string) (string, error) {
+	var v string
+	err := r.db.GetContext(ctx, &v, `SELECT value FROM app_settings WHERE key = ?`, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get setting %s: %w", key, err)
+	}
+	return v, nil
+}
+
+// SetValue writes one setting.
+func (r *SettingsRepo) SetValue(ctx context.Context, key, value string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO app_settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, key, value)
+	if err != nil {
+		return fmt.Errorf("set setting %s: %w", key, err)
+	}
+	return nil
+}

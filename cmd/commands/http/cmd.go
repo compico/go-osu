@@ -93,7 +93,8 @@ func run(ctx context.Context, c *cli.Command) error {
 	go rt.DrainLogs(gCtx, browserHandler.Chan())
 
 	progress := make(chan service.ProgressEvent, 1024)
-	syncService := service.NewSyncer(osuService, repos, slogger, service.WithProgress(progress))
+	replayScanner := service.NewReplayScanner(osuService, repos, slogger)
+	syncService := service.NewSyncer(osuService, repos, slogger, service.WithProgress(progress), service.WithReplayScanner(replayScanner))
 
 	go realtime.Drain(rt, gCtx, realtime.ProgressChannel, progress)
 	go func() {

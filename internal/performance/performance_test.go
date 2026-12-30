@@ -148,3 +148,28 @@ func TestSpeedMovesTheObjects(t *testing.T) {
 		t.Fatalf("played %v", a.Played)
 	}
 }
+
+func TestStore(t *testing.T) {
+	r := all(Great)
+	for i := 3; i <= 7; i++ {
+		r[i] = Miss
+	}
+	st := Store(Compute(input(r)), 1)
+	if st.Window != StoredWindow || len(st.Skills) != 2 {
+		t.Fatalf("%+v", st)
+	}
+	var ag SkillCurve
+	for _, s := range st.Skills {
+		if s.Skill == "agility" {
+			ag = s
+		}
+	}
+	// 10 s of the map: two windows of 5 s; the peak (8 at 5 s) and the last point
+	// (4 at 9 s, played at 2/3) are in the second.
+	if len(ag.Map) != 2 || !near(ag.Map[1], 8) || math.Abs(ag.Played[1]-4*2.0/3.0) > 0.01 {
+		t.Fatalf("%+v", ag)
+	}
+	if st.JSON() == "" {
+		t.Fatal("empty json")
+	}
+}

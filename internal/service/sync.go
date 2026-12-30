@@ -137,11 +137,22 @@ type Syncer struct {
 
 	progress chan<- ProgressEvent
 
+	// replays, if set, calculates the new replays after the sync (see
+	// ReplayScanner).
+	replays *ReplayScanner
+
 	progressMu       sync.Mutex
 	lastProgressEmit map[string]time.Time
 }
 
 type SyncerOption func(*Syncer)
+
+// WithReplayScanner makes the sync look for the new replays of Data/r when the
+// library is up to date. A failure of the scan is logged and does not fail the
+// sync.
+func WithReplayScanner(r *ReplayScanner) SyncerOption {
+	return func(s *Syncer) { s.replays = r }
+}
 
 func WithConcurrency(n int) SyncerOption {
 	return func(s *Syncer) {
@@ -336,6 +347,14 @@ func (s *Syncer) Run(ctx context.Context) error {
 	s.emit(ProgressEvent{Stage: StageDone, Done: int64(len(beatmaps)), Total: int64(len(beatmaps)), Message: "sync finished"})
 
 	s.logger.Info("goroutine count after sync", "count", runtime.NumGoroutine())
+
+	// The replays refer to the beatmaps of the library, so they come after it.
+	// The sync is already reported as done: this is a quiet step.
+	if s.replays != nil {
+		if _, err := s.replays.Scan(ctx, false); err != nil {
+			s.logger.Warn("replay scan failed", "error", err)
+		}
+	}
 
 	return nil
 }
