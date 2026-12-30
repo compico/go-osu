@@ -87,3 +87,44 @@ type AppSettings struct {
 	SkillCacheSchemaVersion string
 	LastSyncAt              string
 }
+
+// ReplayPerformance is what a replay of the library showed, by skill (see
+// package performance). Mirrors the replay_performance table 1:1.
+type ReplayPerformance struct {
+	// ReplayName is the name of the replay's file without the extension:
+	// "<md5 of the beatmap>-<FILETIME>".
+	ReplayName  string `db:"replay_name"`
+	BeatmapID   int32  `db:"beatmap_id"`
+	Mods        int32  `db:"mods"`
+	PlayedAt    int64  `db:"played_at"`
+	CalcVersion int32  `db:"calc_version"`
+
+	Score     int32  `db:"score"`
+	MaxCombo  uint16 `db:"max_combo"`
+	Count300  uint16 `db:"count_300"`
+	Count100  uint16 `db:"count_100"`
+	Count50   uint16 `db:"count_50"`
+	CountMiss uint16 `db:"count_miss"`
+
+	// The value of every skill of the beatmap (with the mods of the replay) and
+	// the one the player showed.
+	MapStamina      float64 `db:"map_stamina"`
+	MapTenacity     float64 `db:"map_tenacity"`
+	MapAgility      float64 `db:"map_agility"`
+	MapPrecision    float64 `db:"map_precision"`
+	MapReading      float64 `db:"map_reading"`
+	MapMemory       float64 `db:"map_memory"`
+	MapAccuracy     float64 `db:"map_accuracy"`
+	MapReaction     float64 `db:"map_reaction"`
+	PlayedStamina   float64 `db:"played_stamina"`
+	PlayedTenacity  float64 `db:"played_tenacity"`
+	PlayedAgility   float64 `db:"played_agility"`
+	PlayedPrecision float64 `db:"played_precision"`
+	PlayedReading   float64 `db:"played_reading"`
+	PlayedMemory    float64 `db:"played_memory"`
+	PlayedAccuracy  float64 `db:"played_accuracy"`
+	PlayedReaction  float64 `db:"played_reaction"`
+
+	// Curves is performance.StoredCurves as JSON.
+	Curves string `db:"curves"`
+}
