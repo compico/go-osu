@@ -6,6 +6,7 @@ import (
 
 	"github.com/compico/go-osu/internal/model"
 	"github.com/compico/go-osu/internal/performance"
+	"github.com/compico/go-osu/internal/repository"
 	"github.com/compico/go-osu/pkg/osu"
 )
 
@@ -80,6 +81,47 @@ func NewReplayResponse(r model.ReplayPerformance, curves bool) (ReplayResponse, 
 			return out, fmt.Errorf("decode curves of %s: %w", r.ReplayName, err)
 		}
 		out.Curves = &c
+	}
+	return out, nil
+}
+
+// ReplayListItemResponse is a replay in the list of all the replays: the
+// replay itself (without the curves) and the beatmap it was played on.
+type ReplayListItemResponse struct {
+	ReplayResponse
+	BeatmapSetID int32  `json:"beatmap_set_id"`
+	SongTitle    string `json:"song_title"`
+	ArtistName   string `json:"artist_name"`
+	Difficulty   string `json:"difficulty"`
+}
+
+// ReplayListResponse is the payload of GET /api/osu/replays: a page of all
+// the replays, the newest first.
+type ReplayListResponse struct {
+	Total   int                      `json:"total"`
+	Limit   int                      `json:"limit"`
+	Offset  int                      `json:"offset"`
+	Replays []ReplayListItemResponse `json:"replays"`
+}
+
+// NewReplayListResponse converts a page of the replays.
+func NewReplayListResponse(items []repository.ReplayListItem, total, limit, offset int) (ReplayListResponse, error) {
+	out := ReplayListResponse{
+		Total: total, Limit: limit, Offset: offset,
+		Replays: make([]ReplayListItemResponse, 0, len(items)),
+	}
+	for _, it := range items {
+		r, err := NewReplayResponse(it.ReplayPerformance, false)
+		if err != nil {
+			return out, err
+		}
+		out.Replays = append(out.Replays, ReplayListItemResponse{
+			ReplayResponse: r,
+			BeatmapSetID:   it.BeatmapSetID,
+			SongTitle:      it.SongTitle,
+			ArtistName:     it.ArtistName,
+			Difficulty:     it.Difficulty,
+		})
 	}
 	return out, nil
 }

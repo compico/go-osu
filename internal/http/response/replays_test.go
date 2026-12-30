@@ -6,6 +6,7 @@ import (
 
 	"github.com/compico/go-osu/internal/model"
 	"github.com/compico/go-osu/internal/performance"
+	"github.com/compico/go-osu/internal/repository"
 	"github.com/compico/go-osu/pkg/osu"
 )
 
@@ -58,5 +59,36 @@ func TestNewReplayResponse(t *testing.T) {
 	row.Curves = "{"
 	if _, err := NewReplayResponse(row, true); err == nil {
 		t.Error("broken curves must be an error")
+	}
+}
+
+func TestNewReplayListResponse(t *testing.T) {
+	items := []repository.ReplayListItem{{
+		ReplayPerformance: model.ReplayPerformance{
+			ReplayName: "a-1", BeatmapID: 7, PlayedAt: 100, Count300: 10,
+			Curves: "must not get into the list",
+		},
+		BeatmapSetID: 3, SongTitle: "Song", ArtistName: "Artist", Difficulty: "Insane",
+	}}
+	out, err := NewReplayListResponse(items, 41, 20, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != 41 || out.Limit != 20 || out.Offset != 40 || len(out.Replays) != 1 {
+		t.Fatalf("page = %+v", out)
+	}
+	b, _ := json.Marshal(out)
+	var m struct {
+		Replays []map[string]any `json:"replays"`
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	r := m.Replays[0]
+	if r["song_title"] != "Song" || r["difficulty"] != "Insane" || r["name"] != "a-1" || r["beatmap_set_id"] != float64(3) {
+		t.Errorf("item = %v", r)
+	}
+	if _, ok := r["curves"]; ok {
+		t.Error("the list has no curves")
 	}
 }

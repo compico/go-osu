@@ -58,6 +58,35 @@ func (r *PerformanceRepo) Get(ctx context.Context, replayName string) (*model.Re
 	return &rows[0], nil
 }
 
+// ReplayListItem is a replay (without its curves) with the beatmap it was
+// played on.
+type ReplayListItem struct {
+	model.ReplayPerformance
+	BeatmapSetID int32  `db:"beatmap_set_id"`
+	SongTitle    string `db:"song_title"`
+	ArtistName   string `db:"artist_name"`
+	Difficulty   string `db:"difficulty"`
+}
+
+// List returns a page of all the replays, the newest first (the order of the
+// game: by the time of the play, then by the name, so that the pages do not
+// overlap), without the curves.
+func (r *PerformanceRepo) List(ctx context.Context, limit, offset int) ([]ReplayListItem, error) {
+	var rows []ReplayListItem
+	err := r.db.SelectContext(ctx, &rows, `
+		SELECT rp.replay_name, rp.beatmap_id, rp.mods, rp.played_at, rp.calc_version, rp.score, rp.max_combo, rp.count_300, rp.count_100, rp.count_50, rp.count_miss, rp.map_stamina, rp.map_tenacity, rp.map_agility, rp.map_precision, rp.map_reading, rp.map_memory, rp.map_accuracy, rp.map_reaction, rp.played_stamina, rp.played_tenacity, rp.played_agility, rp.played_precision, rp.played_reading, rp.played_memory, rp.played_accuracy, rp.played_reaction,
+		       b.beatmap_set_id, bs.song_title, bs.artist_name, b.difficulty
+		FROM replay_performance rp
+		JOIN beatmaps b ON b.beatmap_id = rp.beatmap_id
+		JOIN beatmapsets bs ON bs.beatmap_set_id = b.beatmap_set_id
+		ORDER BY rp.played_at DESC, rp.replay_name DESC
+		LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("list replay_performance: %w", err)
+	}
+	return rows, nil
+}
+
 // Count returns the number of the calculated replays.
 func (r *PerformanceRepo) Count(ctx context.Context) (int, error) {
 	var n int

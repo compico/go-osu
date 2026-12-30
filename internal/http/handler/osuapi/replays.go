@@ -41,6 +41,32 @@ func (h *OsuReplaysHandler) OfBeatmap(ctx fiber.Ctx) error {
 	return ctx.JSON(fiber.Map{"beatmap_id": diffID, "replays": out})
 }
 
+const (
+	defaultReplaysLimit = 50
+	maxReplaysLimit     = 200
+)
+
+// List serves GET /api/osu/replays?limit=&offset=: all the calculated replays,
+// the newest first, a page at a time (limit 50 by default, 200 at most).
+func (h *OsuReplaysHandler) List(ctx fiber.Ctx) error {
+	limit := fiber.Query[int](ctx, "limit", defaultReplaysLimit)
+	offset := fiber.Query[int](ctx, "offset", 0)
+	if limit < 1 || limit > maxReplaysLimit || offset < 0 {
+		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "limit must be 1..200 and offset must not be negative",
+		})
+	}
+	page, err := h.replays.ListReplays(ctx, limit, offset)
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	out, err := response.NewReplayListResponse(page.Items, page.Total, limit, offset)
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	return ctx.JSON(out)
+}
+
 // Get serves GET /api/osu/replays/:name: one replay with its curves.
 func (h *OsuReplaysHandler) Get(ctx fiber.Ctx) error {
 	row, err := h.replays.Replay(ctx, ctx.Params("name"))

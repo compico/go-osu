@@ -328,6 +328,27 @@ func (s *ReplayScanner) Replay(ctx context.Context, name string) (*model.ReplayP
 	return s.repos.Performance.Get(ctx, name)
 }
 
+// ReplayPage is a page of all the calculated replays.
+type ReplayPage struct {
+	Total int
+	Items []repository.ReplayListItem
+}
+
+// ListReplays returns a page of all the calculated replays of the library,
+// the newest first (by the time of the play), with the beatmaps they were
+// played on, and the total number of them.
+func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int) (ReplayPage, error) {
+	total, err := s.repos.Performance.Count(ctx)
+	if err != nil {
+		return ReplayPage{}, err
+	}
+	items, err := s.repos.Performance.List(ctx, limit, offset)
+	if err != nil {
+		return ReplayPage{}, err
+	}
+	return ReplayPage{Total: total, Items: items}, nil
+}
+
 // ScanStatus is the state of the scanner.
 type ScanStatus struct {
 	Running      bool
