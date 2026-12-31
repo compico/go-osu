@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import { useThemeStore } from '@/stores/theme'
 
 const themeStore = useThemeStore()
@@ -20,6 +21,8 @@ function toggleTheme() {
 
       <!-- Right side -->
       <div class="d-flex align-items-center gap-1">
+        <RouterLink class="nav-link px-2 py-1" to="/">Library</RouterLink>
+        <RouterLink class="nav-link px-2 py-1" to="/replays">Replays</RouterLink>
         <button
           class="btn btn-link nav-link px-2 py-1"
           :title="themeStore.isDark ? 'Switch to light mode' : 'Switch to dark mode'"

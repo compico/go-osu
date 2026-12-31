@@ -46,6 +46,8 @@
       </div>
 
       <StrainGraph :beatmap-id="diff.beatmap_id" :mods="modsLabel" />
+
+      <ReplayPanel :beatmap-id="diff.beatmap_id" />
     </div>
   </div>
 </template>
@@ -54,6 +56,7 @@
 import { computed } from 'vue'
 import { usePlayerStore } from '@/stores/player.store'
 import StrainGraph from './StrainGraph.vue'
+import ReplayPanel from './ReplayPanel.vue'
 
 const props = defineProps({
   group: { type: Object, default: null },

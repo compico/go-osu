@@ -8,6 +8,12 @@ const router = createRouter({
       name: 'home',
       component: () => import('../pages/HomePage.vue'),
     },
+    {
+      path: '/replays',
+      name: 'replays',
+      component: () => import('../pages/ReplaysPage.vue'),
+      meta: { hidePlayer: true },
+    },
   ],
 })
 
