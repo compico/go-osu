@@ -112,6 +112,7 @@ func (s *Server) RegisterRoutes(
 	s.apiRouter.Get("/osu/replays", osuReplaysHandler.List)
 	s.apiRouter.Get("/osu/replays/scan", osuReplaysHandler.ScanStatus)
 	s.apiRouter.Post("/osu/replays/scan", osuReplaysHandler.Scan)
+	s.apiRouter.Get("/osu/replays/:name/export", osuReplaysHandler.Export)
 	s.apiRouter.Get("/osu/replays/:name", osuReplaysHandler.Get)
 
 	s.apiRouter.Get("/osu/bg/:beatmap_id<int>.jpg", osuGetBackgroundHandler.Handle)

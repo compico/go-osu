@@ -91,6 +91,22 @@ func (h *OsuReplaysHandler) Profile(ctx fiber.Ctx) error {
 	})
 }
 
+// Export serves GET /api/osu/replays/:name/export: a zip with the files of the
+// replay and what the calculation took and gave (see ReplayScanner.ExportReplay).
+func (h *OsuReplaysHandler) Export(ctx fiber.Ctx) error {
+	name := ctx.Params("name")
+	data, err := h.replays.ExportReplay(ctx, name)
+	if errors.Is(err, service.ErrReplayNotFound) {
+		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Replay not found"})
+	}
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	ctx.Set(fiber.HeaderContentType, "application/zip")
+	ctx.Set(fiber.HeaderContentDisposition, `attachment; filename="`+name+`.zip"`)
+	return ctx.Send(data)
+}
+
 // Get serves GET /api/osu/replays/:name: one replay with its curves.
 func (h *OsuReplaysHandler) Get(ctx fiber.Ctx) error {
 	row, err := h.replays.Replay(ctx, ctx.Params("name"))
