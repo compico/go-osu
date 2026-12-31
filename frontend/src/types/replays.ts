@@ -59,3 +59,23 @@ export interface ReplayScanResult {
   skipped: number
   failed: number
 }
+
+export interface ProfileSkill {
+  skill: SkillKey
+  /** Best single play. */
+  peak: number
+  /** Sum of the best plays (one per beatmap), each next one 0.95 times less, like the pp. */
+  weighted: number
+  /** weighted / sum of the weights: the skill's own scale, a "typical top play". */
+  level: number
+  /** 0..1, the part of the skill shown on the beatmaps that ask for it much. */
+  efficiency: number
+  plays: number
+}
+
+export interface Profile {
+  replays: number
+  top: number
+  weight: number
+  skills: ProfileSkill[]
+}

@@ -87,6 +87,16 @@ func (r *PerformanceRepo) List(ctx context.Context, limit, offset int) ([]Replay
 	return rows, nil
 }
 
+// ForProfile returns every replay with the values of the skills only (no
+// curves), to build the profile of the player.
+func (r *PerformanceRepo) ForProfile(ctx context.Context) ([]model.ReplayPerformance, error) {
+	var rows []model.ReplayPerformance
+	if err := r.db.SelectContext(ctx, &rows, `SELECT replay_name, beatmap_id, map_stamina, map_tenacity, map_agility, map_precision, map_accuracy, map_reading, map_reaction, map_memory, played_stamina, played_tenacity, played_agility, played_precision, played_accuracy, played_reading, played_reaction, played_memory FROM replay_performance`); err != nil {
+		return nil, fmt.Errorf("list replay_performance for the profile: %w", err)
+	}
+	return rows, nil
+}
+
 // Count returns the number of the calculated replays.
 func (r *PerformanceRepo) Count(ctx context.Context) (int, error) {
 	var n int

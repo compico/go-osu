@@ -5,6 +5,7 @@ import (
 
 	"github.com/compico/go-osu/internal/http/response"
 	"github.com/compico/go-osu/internal/model"
+	"github.com/compico/go-osu/internal/performance"
 	"github.com/compico/go-osu/internal/service"
 	"github.com/gofiber/fiber/v3"
 )
@@ -65,6 +66,21 @@ func (h *OsuReplaysHandler) List(ctx fiber.Ctx) error {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 	return ctx.JSON(out)
+}
+
+// Profile serves GET /api/osu/profile: the skills of the player, built from
+// the best play of every beatmap, weighted like the pp (see performance.Profile).
+func (h *OsuReplaysHandler) Profile(ctx fiber.Ctx) error {
+	skills, replays, err := h.replays.Profile(ctx)
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	return ctx.JSON(fiber.Map{
+		"replays": replays,
+		"top":     performance.ProfileTop,
+		"weight":  performance.ProfileWeight,
+		"skills":  skills,
+	})
 }
 
 // Get serves GET /api/osu/replays/:name: one replay with its curves.
