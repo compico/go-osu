@@ -68,10 +68,37 @@ type ReplayListItem struct {
 	Difficulty   string `db:"difficulty"`
 }
 
-// List returns a page of all the replays, the newest first (the order of the
-// game: by the time of the play, then by the name, so that the pages do not
-// overlap), without the curves.
-func (r *PerformanceRepo) List(ctx context.Context, limit, offset int) ([]ReplayListItem, error) {
+// ReplaySort is the order of the list of replays: "" or "date" is the newest
+// first; a name of a skill is the highest value of the skill that the player
+// showed first (the newest first among equal).
+type ReplaySort string
+
+// replaySortColumns are the ORDER BY of the sorts; only these are put into the
+// query.
+var replaySortColumns = map[ReplaySort]string{
+	"":          "rp.played_at DESC",
+	"date":      "rp.played_at DESC",
+	"stamina":   "rp.played_stamina DESC, rp.played_at DESC",
+	"tenacity":  "rp.played_tenacity DESC, rp.played_at DESC",
+	"agility":   "rp.played_agility DESC, rp.played_at DESC",
+	"precision": "rp.played_precision DESC, rp.played_at DESC",
+	"accuracy":  "rp.played_accuracy DESC, rp.played_at DESC",
+	"reading":   "rp.played_reading DESC, rp.played_at DESC",
+	"reaction":  "rp.played_reaction DESC, rp.played_at DESC",
+	"memory":    "rp.played_memory DESC, rp.played_at DESC",
+}
+
+// Valid says whether the sort is known.
+func (s ReplaySort) Valid() bool { _, ok := replaySortColumns[s]; return ok }
+
+// List returns a page of all the replays, in the order of sort (by default the
+// newest first), without the curves. The name of the replay is the last key, so
+// that the pages do not overlap.
+func (r *PerformanceRepo) List(ctx context.Context, limit, offset int, sort ReplaySort) ([]ReplayListItem, error) {
+	order, ok := replaySortColumns[sort]
+	if !ok {
+		return nil, fmt.Errorf("unknown sort %q", sort)
+	}
 	var rows []ReplayListItem
 	err := r.db.SelectContext(ctx, &rows, `
 		SELECT rp.replay_name, rp.beatmap_id, rp.mods, rp.played_at, rp.calc_version, rp.score, rp.max_combo, rp.count_300, rp.count_100, rp.count_50, rp.count_miss, rp.map_stamina, rp.map_tenacity, rp.map_agility, rp.map_precision, rp.map_reading, rp.map_memory, rp.map_accuracy, rp.map_reaction, rp.played_stamina, rp.played_tenacity, rp.played_agility, rp.played_precision, rp.played_reading, rp.played_memory, rp.played_accuracy, rp.played_reaction,
@@ -79,7 +106,7 @@ func (r *PerformanceRepo) List(ctx context.Context, limit, offset int) ([]Replay
 		FROM replay_performance rp
 		JOIN beatmaps b ON b.beatmap_id = rp.beatmap_id
 		JOIN beatmapsets bs ON bs.beatmap_set_id = b.beatmap_set_id
-		ORDER BY rp.played_at DESC, rp.replay_name DESC
+		ORDER BY `+order+`, rp.replay_name DESC
 		LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list replay_performance: %w", err)

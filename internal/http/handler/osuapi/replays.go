@@ -6,6 +6,7 @@ import (
 	"github.com/compico/go-osu/internal/http/response"
 	"github.com/compico/go-osu/internal/model"
 	"github.com/compico/go-osu/internal/performance"
+	"github.com/compico/go-osu/internal/repository"
 	"github.com/compico/go-osu/internal/service"
 	"github.com/gofiber/fiber/v3"
 )
@@ -47,8 +48,11 @@ const (
 	maxReplaysLimit     = 200
 )
 
-// List serves GET /api/osu/replays?limit=&offset=: all the calculated replays,
-// the newest first, a page at a time (limit 50 by default, 200 at most).
+// List serves GET /api/osu/replays?limit=&offset=&sort=: all the calculated
+// replays, a page at a time (limit 50 by default, 200 at most). sort is "date"
+// (default, the newest first) or a skill (stamina, tenacity, agility,
+// precision, accuracy, reading, reaction, memory): the highest value of the
+// skill that was shown first.
 func (h *OsuReplaysHandler) List(ctx fiber.Ctx) error {
 	limit := fiber.Query[int](ctx, "limit", defaultReplaysLimit)
 	offset := fiber.Query[int](ctx, "offset", 0)
@@ -57,7 +61,11 @@ func (h *OsuReplaysHandler) List(ctx fiber.Ctx) error {
 			"error": "limit must be 1..200 and offset must not be negative",
 		})
 	}
-	page, err := h.replays.ListReplays(ctx, limit, offset)
+	sort := repository.ReplaySort(ctx.Query("sort", "date"))
+	if !sort.Valid() {
+		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unknown sort"})
+	}
+	page, err := h.replays.ListReplays(ctx, limit, offset, sort)
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}

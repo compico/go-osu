@@ -335,14 +335,14 @@ type ReplayPage struct {
 }
 
 // ListReplays returns a page of all the calculated replays of the library,
-// the newest first (by the time of the play), with the beatmaps they were
+// the newest first by default (see repository.ReplaySort), with the beatmaps they were
 // played on, and the total number of them.
-func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int) (ReplayPage, error) {
+func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int, sort repository.ReplaySort) (ReplayPage, error) {
 	total, err := s.repos.Performance.Count(ctx)
 	if err != nil {
 		return ReplayPage{}, err
 	}
-	items, err := s.repos.Performance.List(ctx, limit, offset)
+	items, err := s.repos.Performance.List(ctx, limit, offset, sort)
 	if err != nil {
 		return ReplayPage{}, err
 	}
