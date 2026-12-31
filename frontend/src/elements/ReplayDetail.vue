@@ -7,6 +7,12 @@
         <span class="badge">{{ data.mods }}</span>
         <span class="when">{{ formatPlayedAt(data.played_at) }}</span>
         <span class="acc">{{ (data.accuracy * 100).toFixed(2) }}%</span>
+        <a
+          class="export"
+          :href="`/api/osu/replays/${encodeURIComponent(data.name)}/export`"
+          download
+          title="Zip with the replay, its log, the beatmap and the full calculation, to check it somewhere else"
+        ><i class="bi bi-download"></i> Export</a>
       </div>
       <div class="counts">
         <span class="c300">{{ data.count_300 }}</span>
@@ -57,6 +63,11 @@ const pct = (v: number) => Math.min(100, (v / top.value) * 100)
   font-size: 10px; font-weight: 600; color: var(--osu-pink);
   background: var(--osu-pink-subtle); padding: 2px 8px; border-radius: 10px;
 }
+.export {
+  font-size: 10.5px; padding: 2px 8px; border-radius: 10px; text-decoration: none;
+  border: 1px solid var(--player-search-bg); color: var(--player-text-secondary);
+}
+.export:hover { border-color: var(--osu-pink); color: var(--osu-pink); }
 .when { font-size: 11px; color: var(--player-text-secondary); flex: 1; }
 .acc { font-size: 13px; font-weight: 600; color: var(--player-text-primary); }
 .counts { display: flex; gap: 10px; font-size: 11px; margin-bottom: 14px; font-variant-numeric: tabular-nums; }
