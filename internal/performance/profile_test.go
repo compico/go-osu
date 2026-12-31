@@ -1,0 +1,55 @@
+package performance
+
+import (
+	"math"
+	"testing"
+)
+
+func play(replay string, bm int32, mapV, played float64) Play {
+	m := make([]float64, len(Skills))
+	p := make([]float64, len(Skills))
+	m[2], p[2] = mapV, played // agility
+	return Play{Replay: replay, Beatmap: bm, Map: m, Played: p}
+}
+
+func TestProfileWeights(t *testing.T) {
+	plays := []Play{
+		play("a", 1, 100, 100),
+		play("b", 2, 80, 40),
+		play("c", 3, 60, 60),
+		// the same beatmap again: only the better replay counts
+		play("d", 3, 60, 30),
+	}
+	got := Profile(plays)[2]
+	if got.Skill != "agility" || got.Plays != 3 || got.Peak != 100 {
+		t.Fatalf("profile = %+v", got)
+	}
+	want := 100 + 0.95*60 + 0.95*0.95*40
+	if math.Abs(got.Weighted-want) > 1e-9 {
+		t.Errorf("weighted = %v, want %v", got.Weighted, want)
+	}
+	if sumW := 1 + 0.95 + 0.95*0.95; math.Abs(got.Level-want/sumW) > 1e-9 {
+		t.Errorf("level = %v", got.Level)
+	}
+	// all three ask for at least half of 100: 200 of 240
+	if math.Abs(got.Efficiency-200.0/240) > 1e-9 {
+		t.Errorf("efficiency = %v", got.Efficiency)
+	}
+	if got.Best[1].Replay != "c" {
+		t.Errorf("best = %+v", got.Best)
+	}
+}
+
+func TestProfileEfficiencyIgnoresEasyMaps(t *testing.T) {
+	plays := []Play{play("a", 1, 100, 100), play("b", 2, 10, 0)}
+	if e := Profile(plays)[2].Efficiency; e != 1 {
+		t.Errorf("efficiency = %v: a map that asks little must not count", e)
+	}
+}
+
+func TestProfileEmptySkill(t *testing.T) {
+	p := Profile([]Play{play("a", 1, 100, 100)})[0]
+	if p.Plays != 0 || p.Weighted != 0 || p.Best == nil {
+		t.Errorf("unused skill = %+v", p)
+	}
+}

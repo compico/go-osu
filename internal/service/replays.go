@@ -349,6 +349,27 @@ func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int) (Rep
 	return ReplayPage{Total: total, Items: items}, nil
 }
 
+// Profile builds the skills of the player from all the calculated replays,
+// see performance.Profile.
+func (s *ReplayScanner) Profile(ctx context.Context) ([]performance.SkillProfile, int, error) {
+	rows, err := s.repos.Performance.ForProfile(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	plays := make([]performance.Play, len(rows))
+	for i, r := range rows {
+		// the order of performance.Skills
+		plays[i] = performance.Play{
+			Replay: r.ReplayName, Beatmap: r.BeatmapID,
+			Map: []float64{r.MapStamina, r.MapTenacity, r.MapAgility, r.MapPrecision,
+				r.MapAccuracy, r.MapReading, r.MapReaction, r.MapMemory},
+			Played: []float64{r.PlayedStamina, r.PlayedTenacity, r.PlayedAgility, r.PlayedPrecision,
+				r.PlayedAccuracy, r.PlayedReading, r.PlayedReaction, r.PlayedMemory},
+		}
+	}
+	return performance.Profile(plays), len(rows), nil
+}
+
 // ScanStatus is the state of the scanner.
 type ScanStatus struct {
 	Running      bool
