@@ -10,7 +10,7 @@ import (
 // Version is the version of the calculation: it grows when Quality, Window or
 // the way Compute works change, so that the stored results are calculated
 // again.
-const Version = 1
+const Version = 2
 
 // StoredWindow is the width, in ms of the beatmap's own timeline, of the
 // windows that the curves are stored in (see skills.ResampleMax).
