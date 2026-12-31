@@ -100,17 +100,19 @@ func TestMissesAtThePeakTakeTheSkill(t *testing.T) {
 	r[3], r[4], r[5], r[6], r[7] = Miss, Miss, Miss, Miss, Miss // all around 5 s
 	a := find(t, Compute(input(r)), "agility")
 	// At 5 s the window holds objects 3..7: all misses, the peak is lost. The
-	// last point (4) has objects 7..9, one of them is a miss: 4 * 2/3.
-	if !near(a.Map, 8) || !near(a.Played, 4*2.0/3.0) {
+	// last point (4) has objects 7..9, one of them is a miss: 4 * 2/3. Half of
+	// the play is lost: all times 0.5.
+	if !near(a.Map, 8) || !near(a.Played, 4*2.0/3.0*0.5) {
 		t.Fatalf("map %v played %v", a.Map, a.Played)
 	}
 }
 
-func TestMissesAwayFromThePeakDoNotMatter(t *testing.T) {
+func TestMissesAwayFromThePeakCostTheOverallQuality(t *testing.T) {
 	r := all(Great)
 	r[0], r[1] = Miss, Miss
 	a := find(t, Compute(input(r)), "agility")
-	if !near(a.Played, 8) {
+	// Nothing is lost at the peak, but 2 of 10 objects are: 0.8 of the play.
+	if !near(a.Played, 8*0.8) {
 		t.Fatalf("played %v", a.Played)
 	}
 }
@@ -123,7 +125,7 @@ func TestMemoryIsCumulative(t *testing.T) {
 	m := find(t, Compute(input(r)), "memory")
 	// 1 (at 0 s, played) + increment of 2 at 5 s (lost) + increment of 1 at 9 s
 	// (window 7..9: objects 7, 8, 9 -> 1/3 of it, object 7 is a miss).
-	want := 1 + 0 + 1.0*2.0/3.0
+	want := (1 + 0 + 1.0*2.0/3.0) * 0.5 // half of the play is lost
 	if !near(m.Played, want) {
 		t.Fatalf("played %v, want %v", m.Played, want)
 	}
@@ -144,7 +146,7 @@ func TestSpeedMovesTheObjects(t *testing.T) {
 	a := find(t, Compute(in), "agility")
 	// The objects are at 0, 500, ..., 4500 on the curves' timeline; the window
 	// of 2500 +- 2000 holds objects 1..9, three of them are misses.
-	if !near(a.Played, 8*6.0/9.0) {
+	if !near(a.Played, 8*6.0/9.0*0.7) { // 3 of 10 objects are lost
 		t.Fatalf("played %v", a.Played)
 	}
 }
@@ -166,10 +168,20 @@ func TestStore(t *testing.T) {
 	}
 	// 10 s of the map: two windows of 5 s; the peak (8 at 5 s) and the last point
 	// (4 at 9 s, played at 2/3) are in the second.
-	if len(ag.Map) != 2 || !near(ag.Map[1], 8) || math.Abs(ag.Played[1]-4*2.0/3.0) > 0.01 {
+	if len(ag.Map) != 2 || !near(ag.Map[1], 8) || math.Abs(ag.Played[1]-4*2.0/3.0*0.5) > 0.01 {
 		t.Fatalf("%+v", ag)
 	}
 	if st.JSON() == "" {
 		t.Fatal("empty json")
+	}
+}
+
+// A play that is good at the hard part but lost as a whole keeps only the
+// part of the skill that its overall quality is.
+func TestOverallQualityScalesTheSkill(t *testing.T) {
+	r := all(Ok) // every object is a 100: 0.5 around the peak and 0.5 of the play
+	a := find(t, Compute(input(r)), "agility")
+	if !near(a.Played, 8*0.5*0.5) {
+		t.Fatalf("played %v", a.Played)
 	}
 }

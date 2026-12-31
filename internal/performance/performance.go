@@ -2,6 +2,10 @@
 // skills) with the judgements of a play (the .osg file of the game) into the
 // value of every skill the player actually showed: "PP, but by skill".
 //
+// The value of a point of a curve is the difficulty there times the quality of
+// the play around it (the mean of the objects within Window) times the quality
+// of the whole play, so a lost play does not keep the skill for its good parts.
+//
 // It is plain computation: no database, no files. The service reads the
 // beatmap, the curves and the .osg and calls Compute.
 package performance
@@ -116,6 +120,16 @@ func Compute(in Input) []SkillScore {
 			quality[i] = Quality[in.Results[i]]
 		}
 	}
+	// The quality of the whole play (like its accuracy): a play that is lost as
+	// a whole does not keep a skill because some of its parts were played well.
+	overall := 1.0
+	if len(quality) > 0 {
+		var all float64
+		for _, q := range quality {
+			all += q
+		}
+		overall = all / float64(len(quality))
+	}
 	// Prefix sums, to take the mean quality of a window in O(log n).
 	sum := make([]float64, len(quality)+1)
 	for i, q := range quality {
@@ -152,7 +166,7 @@ func Compute(in Input) []SkillScore {
 		ss := SkillScore{Skill: s.name, Curve: make([]Point, len(s.points))}
 		var prev, played float64
 		for i, p := range s.points {
-			q := around(float64(p.Time))
+			q := around(float64(p.Time)) * overall
 			v := p.Value * q
 			if s.cumulative {
 				// The curve is a sum over the map: the play keeps the share of every
