@@ -87,7 +87,7 @@ export function useBeatmapReplays(beatmapId: Ref<number | null | undefined>) {
 const PAGE = 50
 
 /** All the replays, newest first, a page at a time. */
-export function useReplayList() {
+export function useReplayList(sort: Ref<string> = ref('date')) {
   const items = ref<ReplayListItem[]>([])
   const total = ref(0)
   const loading = ref(false)
@@ -100,7 +100,7 @@ export function useReplayList() {
     loading.value = true
     error.value = null
     try {
-      const page = await getJSON<ReplayListPage>(`/api/osu/replays?limit=${PAGE}&offset=${offset}`)
+      const page = await getJSON<ReplayListPage>(`/api/osu/replays?limit=${PAGE}&offset=${offset}&sort=${encodeURIComponent(sort.value)}`)
       if (mine !== generation) return
       total.value = page.total
       items.value = offset === 0 ? page.replays : items.value.concat(page.replays)
@@ -115,7 +115,7 @@ export function useReplayList() {
   const reload = () => fetchPage(0)
   const loadMore = () => (loading.value || !hasMore.value ? undefined : fetchPage(items.value.length))
 
-  watch(replaysVersion, reload, { immediate: true })
+  watch([replaysVersion, sort], reload, { immediate: true })
   return { items, total, loading, error, hasMore, reload, loadMore }
 }
 

@@ -1,12 +1,32 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import type { ReplayListItem } from '../types/replays'
 import ReplayDetail from '../elements/ReplayDetail.vue'
 import ReplayScanButton from '../elements/ReplayScanButton.vue'
 import { formatPlayedAt, useReplayList } from '../composables/useReplays'
 
-const { items, total, loading, error, hasMore, loadMore } = useReplayList()
+const SORTS = [
+  { key: 'date', label: 'Date' },
+  { key: 'stamina', label: 'Stamina' },
+  { key: 'tenacity', label: 'Tenacity' },
+  { key: 'agility', label: 'Agility' },
+  { key: 'precision', label: 'Precision' },
+  { key: 'reading', label: 'Reading' },
+  { key: 'memory', label: 'Memory' },
+  { key: 'accuracy', label: 'Accuracy' },
+  { key: 'reaction', label: 'Reaction' },
+]
+const sort = ref('date')
+const { items, total, loading, error, hasMore, loadMore } = useReplayList(sort)
 
-// The latest played game is open at first.
+/** The value of the chosen skill that the replay showed (nothing when sorted by date). */
+function skillValue(r: ReplayListItem): string | null {
+  if (sort.value === 'date') return null
+  const s = r.skills.find((x) => x.skill === sort.value)
+  return s ? s.played.toFixed(0) : null
+}
+
+// The first replay of the list is open at first: the latest played game.
 const selected = ref<string | null>(null)
 watch(items, (list) => {
   if (selected.value === null && list.length) selected.value = list[0].name
@@ -20,6 +40,17 @@ const current = () => items.value.find((r) => r.name === selected.value)
       <div class="head">
         <h2 class="title">Replays <span class="count">{{ total }}</span></h2>
         <ReplayScanButton />
+      </div>
+      <div class="sorts" role="group" aria-label="Sort by">
+        <button
+          v-for="o in SORTS"
+          :key="o.key"
+          type="button"
+          class="sort"
+          :class="{ on: sort === o.key }"
+          :aria-pressed="sort === o.key"
+          @click="sort = o.key"
+        >{{ o.label }}</button>
       </div>
       <div v-if="error" class="note err">{{ error }}</div>
       <div v-else-if="!loading && !items.length" class="note">No calculated replays yet.</div>
@@ -36,6 +67,7 @@ const current = () => items.value.find((r) => r.name === selected.value)
             <span class="song">{{ r.artist_name }} — {{ r.song_title }}</span>
             <span class="diff">[{{ r.difficulty }}] · {{ formatPlayedAt(r.played_at) }}</span>
           </span>
+          <span v-if="skillValue(r) !== null" class="skillv">{{ skillValue(r) }}</span>
           <span class="badge">{{ r.mods }}</span>
           <span class="acc">{{ (r.accuracy * 100).toFixed(2) }}%</span>
           <span class="miss">{{ r.count_miss }}✕</span>
@@ -68,6 +100,13 @@ const current = () => items.value.find((r) => r.name === selected.value)
 .count { font-size: 11px; color: var(--player-text-meta); margin-left: 6px; }
 .note { font-size: 11px; color: var(--player-text-meta); }
 .err { color: var(--osu-pink); }
+.sorts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sort {
+  font-size: 10.5px; padding: 3px 8px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--player-search-bg); background: transparent; color: var(--player-text-primary);
+}
+.sort.on { border-color: var(--osu-pink); background: var(--osu-pink-subtle); color: var(--osu-pink); }
+.skillv { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
 .row {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
