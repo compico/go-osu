@@ -2,12 +2,15 @@
 // skills) with the judgements of a play (the .osg file of the game) into the
 // value of every skill the player actually showed: "PP, but by skill".
 //
+// The value of a point of a curve is the difficulty there times the quality of
+// the play around it (the mean of the objects within Window) times the quality
+// of the whole play, so a lost play does not keep the skill for its good parts.
+//
 // It is plain computation: no database, no files. The service reads the
 // beatmap, the curves and the .osg and calls Compute.
 package performance
 
 import (
-	"math"
 	"sort"
 
 	"github.com/compico/go-osu/internal/osg"
@@ -117,6 +120,16 @@ func Compute(in Input) []SkillScore {
 			quality[i] = Quality[in.Results[i]]
 		}
 	}
+	// The quality of the whole play (like its accuracy): a play that is lost as
+	// a whole does not keep a skill because some of its parts were played well.
+	overall := 1.0
+	if len(quality) > 0 {
+		var all float64
+		for _, q := range quality {
+			all += q
+		}
+		overall = all / float64(len(quality))
+	}
 	// Prefix sums, to take the mean quality of a window in O(log n).
 	sum := make([]float64, len(quality)+1)
 	for i, q := range quality {
@@ -152,9 +165,8 @@ func Compute(in Input) []SkillScore {
 		}
 		ss := SkillScore{Skill: s.name, Curve: make([]Point, len(s.points))}
 		var prev, played float64
-		peaks := map[int]peak{}
 		for i, p := range s.points {
-			q := around(float64(p.Time))
+			q := around(float64(p.Time)) * overall
 			v := p.Value * q
 			if s.cumulative {
 				// The curve is a sum over the map: the play keeps the share of every
@@ -168,56 +180,10 @@ func Compute(in Input) []SkillScore {
 				ss.Map, ss.Played = p.Value, v
 			} else {
 				ss.Map = max(ss.Map, p.Value)
-				// the strongest point of every bucket of time
-				b := int(float64(p.Time) / PeakBucket)
-				if cur, ok := peaks[b]; !ok || p.Value > cur.value {
-					peaks[b] = peak{value: p.Value, quality: q}
-				}
+				ss.Played = max(ss.Played, v)
 			}
-		}
-		if !s.cumulative {
-			ss.Played = ss.Map * topQuality(peaks)
 		}
 		out = append(out, ss)
 	}
 	return out
-}
-
-// PeakBucket is the width of the buckets of time (ms of the curves'
-// timeline) that the peaks of a skill are looked for in: a spike of a few
-// notes is one peak, however many points of the curve it has.
-const PeakBucket = 4000
-
-const (
-	// PeakShare is the part of the buckets (the hardest ones for the skill)
-	// that the play of the skill is judged by, at least MinPeaks of them.
-	PeakShare = 0.1
-	MinPeaks  = 3
-	// PeakWeight is the weight of a bucket against the one that is harder.
-	PeakWeight = 0.9
-)
-
-type peak struct{ value, quality float64 }
-
-// topQuality is the mean quality of the play in the hardest buckets of the
-// skill, the hardest one weighing the most: it is how well the hard parts of
-// the map were played. One good spike does not save a bad play.
-func topQuality(peaks map[int]peak) float64 {
-	list := make([]peak, 0, len(peaks))
-	for _, p := range peaks {
-		list = append(list, p)
-	}
-	if len(list) == 0 {
-		return 0
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].value > list[j].value })
-	k := min(len(list), max(MinPeaks, int(math.Ceil(PeakShare*float64(len(list))))))
-	var sum, sumW float64
-	w := 1.0
-	for _, p := range list[:k] {
-		sum += w * p.quality
-		sumW += w
-		w *= PeakWeight
-	}
-	return sum / sumW
 }
