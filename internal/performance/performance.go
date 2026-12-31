@@ -139,7 +139,23 @@ func Compute(in Input) []SkillScore {
 		lo := sort.SearchFloat64s(times, t-Window)
 		hi := sort.Search(len(times), func(i int) bool { return times[i] > t+Window })
 		if hi <= lo {
-			return 1 // no object around: nothing could be lost
+			// No object within the window (a pause, or the curve goes on after
+			// the last object): the play is judged by the objects next to it,
+			// the one before and the one after, not by nothing — otherwise a
+			// gap in the objects would give the skill in full.
+			var n, q float64
+			if lo > 0 {
+				q += quality[lo-1]
+				n++
+			}
+			if lo < len(quality) {
+				q += quality[lo]
+				n++
+			}
+			if n == 0 {
+				return 1
+			}
+			return q / n
 		}
 		return (sum[hi] - sum[lo]) / float64(hi-lo)
 	}

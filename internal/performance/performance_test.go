@@ -185,3 +185,22 @@ func TestOverallQualityScalesTheSkill(t *testing.T) {
 		t.Fatalf("played %v", a.Played)
 	}
 }
+
+// A gap in the objects does not give the skill in full: the point is judged by
+// the objects next to the gap.
+func TestGapInTheObjectsIsJudgedByTheNeighbours(t *testing.T) {
+	in := Input{
+		Curves: &skills.Curves{
+			Speed:   1,
+			Agility: []skills.StrainPoint{{Time: 10000, Value: 8}},
+		},
+		// no objects within 2 s of 10 s: the neighbours are at 5 s and 15 s
+		ObjectTimes: []float64{0, 5000, 15000, 20000},
+		Results:     []Result{Miss, Ok, Miss, Miss},
+	}
+	a := find(t, Compute(in), "agility")
+	// overall: (0 + 0.5 + 0 + 0)/4; the neighbours: (0.5 + 0)/2
+	if want := 8 * 0.125 * 0.25; !near(a.Played, want) {
+		t.Fatalf("played %v, want %v", a.Played, want)
+	}
+}
