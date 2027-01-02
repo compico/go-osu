@@ -11,6 +11,7 @@
 package performance
 
 import (
+	"math"
 	"sort"
 
 	"github.com/compico/go-osu/internal/osg"
@@ -181,6 +182,11 @@ func Compute(in Input) []SkillScore {
 		}
 		ss := SkillScore{Skill: s.name, Curve: make([]Point, len(s.points))}
 		var prev, played float64
+		var peak float64
+		for _, p := range s.points {
+			peak = max(peak, p.Value)
+		}
+		var onPeak []float64 // the quality at the points that are close to the peak
 		for i, p := range s.points {
 			q := around(float64(p.Time)) * overall
 			v := p.Value * q
@@ -196,10 +202,36 @@ func Compute(in Input) []SkillScore {
 				ss.Map, ss.Played = p.Value, v
 			} else {
 				ss.Map = max(ss.Map, p.Value)
-				ss.Played = max(ss.Played, v)
+				if p.Value > 0 && p.Value >= PeakZone*peak {
+					onPeak = append(onPeak, q)
+				}
 			}
+		}
+		if !s.cumulative {
+			ss.Played = ss.Map * percentile(onPeak, PeakPercentile)
 		}
 		out = append(out, ss)
 	}
 	return out
+}
+
+const (
+	// PeakZone is the part of the peak of a skill from which the points are the
+	// ones that the skill is judged by: where the map asks (almost) the most.
+	PeakZone = 0.9
+	// PeakPercentile is the percentile of the quality at those points that
+	// the player is credited with. Not the maximum, which is the luckiest
+	// window of a long hard part, and not the median, which is the typical one.
+	PeakPercentile = 0.9
+)
+
+// percentile is the value below which the share p of the values is (the
+// nearest rank). It is 0 for no values.
+func percentile(values []float64, p float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	v := append([]float64(nil), values...)
+	sort.Float64s(v)
+	return v[max(0, int(math.Ceil(p*float64(len(v))))-1)]
 }
