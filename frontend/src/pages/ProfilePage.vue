@@ -1,9 +1,50 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import type { SkillPlay, SkillPlaySort } from '../types/replays'
 import ReplayScanButton from '../elements/ReplayScanButton.vue'
 import { useProfile } from '../composables/useProfile'
 
 const { data, loading, error } = useProfile()
+
+// ── the maps of a skill ───────────────────────────────────────────────────
+const openSkill = ref<string | null>(null)
+const sort = ref<SkillPlaySort>('loss')
+const SORTS: { key: SkillPlaySort; label: string }[] = [
+  { key: 'loss', label: 'Lost the most' },
+  { key: 'share', label: 'Lowest share' },
+  { key: 'played', label: 'Best' },
+]
+const plays = ref<SkillPlay[]>([])
+const playsTotal = ref(0)
+const playsLoading = ref(false)
+const playsError = ref<string | null>(null)
+let generation = 0
+
+async function loadPlays() {
+  const skill = openSkill.value
+  if (!skill) return
+  const mine = ++generation
+  playsLoading.value = true
+  playsError.value = null
+  try {
+    const res = await fetch(`/api/osu/profile/${skill}?sort=${sort.value}&limit=40`)
+    const body = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
+    if (mine !== generation) return
+    plays.value = body.plays
+    playsTotal.value = body.total
+  } catch (e) {
+    if (mine !== generation) return
+    playsError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (mine === generation) playsLoading.value = false
+  }
+}
+watch([openSkill, sort], loadPlays)
+function toggle(skill: string) {
+  openSkill.value = openSkill.value === skill ? null : skill
+}
 
 const LABELS: Record<string, string> = {
   stamina: 'Stamina', tenacity: 'Tenacity', agility: 'Agility', precision: 'Precision',
@@ -56,7 +97,16 @@ const rows = computed(() => {
           <span class="c-num">Efficiency</span>
           <span class="c-num">Maps</span>
         </div>
-        <div v-for="r in rows" :key="r.skill" class="tr" :class="{ weak: r.weak }">
+        <template v-for="r in rows" :key="r.skill">
+        <div
+          class="tr clickable"
+          :class="{ weak: r.weak, open: openSkill === r.skill }"
+          role="button"
+          tabindex="0"
+          :aria-expanded="openSkill === r.skill"
+          @click="toggle(r.skill)"
+          @keydown.enter="toggle(r.skill)"
+        >
           <span class="c-skill">{{ r.label }}<i v-if="r.weak" class="tag">suffers</i></span>
           <span class="c-bar">
             <span class="track"><span class="fill" :style="{ width: r.pct + '%' }"></span></span>
@@ -68,6 +118,37 @@ const rows = computed(() => {
           <span class="c-num">{{ (r.efficiency * 100).toFixed(0) }}%</span>
           <span class="c-num dim">{{ r.plays }}</span>
         </div>
+
+        <div v-if="openSkill === r.skill" class="maps">
+          <div class="sorts" role="group" aria-label="Sort the maps">
+            <button
+              v-for="o in SORTS"
+              :key="o.key"
+              type="button"
+              class="sort"
+              :class="{ on: sort === o.key }"
+              :aria-pressed="sort === o.key"
+              @click="sort = o.key"
+            >{{ o.label }}</button>
+            <span class="dim small">{{ plays.length }} of {{ playsTotal }} maps</span>
+          </div>
+          <div v-if="playsError" class="note err">{{ playsError }}</div>
+          <div v-else-if="playsLoading && !plays.length" class="note">Loading…</div>
+          <RouterLink
+            v-for="p in plays"
+            :key="p.beatmap_id"
+            class="map-row"
+            :to="{ path: '/replays', query: { name: p.replay } }"
+          >
+            <span class="map-main">
+              <span class="map-song">{{ p.artist_name }} — {{ p.song_title }}</span>
+              <span class="map-diff">[{{ p.difficulty }}] · {{ p.mods }}</span>
+            </span>
+            <span class="map-num">{{ p.played.toFixed(0) }}<span class="of">/{{ p.map.toFixed(0) }}</span></span>
+            <span class="map-share">{{ (p.share * 100).toFixed(0) }}%</span>
+          </RouterLink>
+        </div>
+        </template>
       </div>
     </template>
   </div>
@@ -82,6 +163,28 @@ const rows = computed(() => {
 .hint { font-size: 11px; color: var(--player-text-secondary); line-height: 1.5; margin: 0 0 16px; }
 .tr { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
 .tr.th { font-size: 10px; color: var(--player-text-meta); }
+.clickable { cursor: pointer; }
+.clickable:hover { background: var(--player-item-hover-bg); }
+.tr.open { background: var(--player-item-active-bg); }
+.maps { padding: 4px 10px 14px 20px; }
+.sorts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.sort {
+  font-size: 10.5px; padding: 3px 8px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--player-search-bg); background: transparent; color: var(--player-text-primary);
+}
+.sort.on { border-color: var(--osu-pink); background: var(--osu-pink-subtle); color: var(--osu-pink); }
+.small { font-size: 10px; margin-left: auto; }
+.map-row {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px;
+  text-decoration: none; color: var(--player-text-primary); font-size: 11px;
+}
+.map-row:hover { background: var(--player-item-hover-bg); }
+.map-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.map-song { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-diff { color: var(--player-text-secondary); font-size: 10px; }
+.map-num { font-variant-numeric: tabular-nums; }
+.of { color: var(--player-text-meta); }
+.map-share { width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: var(--player-text-secondary); }
 .tr.weak { background: var(--osu-pink-subtle); }
 .c-skill { width: 110px; flex-shrink: 0; }
 .c-bar { flex: 1; min-width: 60px; }

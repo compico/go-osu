@@ -114,11 +114,17 @@ func (r *PerformanceRepo) List(ctx context.Context, limit, offset int, sort Repl
 	return rows, nil
 }
 
-// ForProfile returns every replay with the values of the skills only (no
-// curves), to build the profile of the player.
-func (r *PerformanceRepo) ForProfile(ctx context.Context) ([]model.ReplayPerformance, error) {
-	var rows []model.ReplayPerformance
-	if err := r.db.SelectContext(ctx, &rows, `SELECT replay_name, beatmap_id, map_stamina, map_tenacity, map_agility, map_precision, map_accuracy, map_reading, map_reaction, map_memory, played_stamina, played_tenacity, played_agility, played_precision, played_accuracy, played_reading, played_reaction, played_memory FROM replay_performance`); err != nil {
+// ForProfile returns every replay with the values of the skills and the
+// beatmap it was played on (no curves), to build the profile of the player.
+func (r *PerformanceRepo) ForProfile(ctx context.Context) ([]ReplayListItem, error) {
+	var rows []ReplayListItem
+	err := r.db.SelectContext(ctx, &rows, `
+		SELECT rp.replay_name, rp.beatmap_id, rp.mods, rp.map_stamina, rp.map_tenacity, rp.map_agility, rp.map_precision, rp.map_accuracy, rp.map_reading, rp.map_reaction, rp.map_memory, rp.played_stamina, rp.played_tenacity, rp.played_agility, rp.played_precision, rp.played_accuracy, rp.played_reading, rp.played_reaction, rp.played_memory,
+		       b.beatmap_set_id, bs.song_title, bs.artist_name, b.difficulty
+		FROM replay_performance rp
+		JOIN beatmaps b ON b.beatmap_id = rp.beatmap_id
+		JOIN beatmapsets bs ON bs.beatmap_set_id = b.beatmap_set_id`)
+	if err != nil {
 		return nil, fmt.Errorf("list replay_performance for the profile: %w", err)
 	}
 	return rows, nil

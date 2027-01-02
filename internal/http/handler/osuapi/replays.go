@@ -1,7 +1,9 @@
 package osuapi
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 
 	"github.com/compico/go-osu/internal/http/response"
 	"github.com/compico/go-osu/internal/model"
@@ -105,6 +107,48 @@ func (h *OsuReplaysHandler) Export(ctx fiber.Ctx) error {
 	ctx.Set(fiber.HeaderContentType, "application/zip")
 	ctx.Set(fiber.HeaderContentDisposition, `attachment; filename="`+name+`.zip"`)
 	return ctx.Send(data)
+}
+
+// SkillPlays serves GET /api/osu/profile/:skill?sort=&limit=: the best play of
+// every beatmap in the skill, to see which maps it suffers on. sort is "loss"
+// (default: the most that was lost, map - played), "share" (the lowest played /
+// map) or "played" (the best first); limit is 50 by default, 500 at most.
+func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
+	limit := fiber.Query[int](ctx, "limit", 50)
+	sortBy := ctx.Query("sort", "loss")
+	if limit < 1 || limit > 500 || (sortBy != "loss" && sortBy != "share" && sortBy != "played") {
+		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "limit must be 1..500, sort is loss, share or played"})
+	}
+	list, ok, err := h.replays.SkillPlays(ctx, ctx.Params("skill"))
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	if !ok {
+		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Unknown skill"})
+	}
+	share := func(p performance.ProfilePlay) float64 { return p.Played / p.Map }
+	switch sortBy {
+	case "loss":
+		slices.SortStableFunc(list, func(a, b performance.ProfilePlay) int {
+			return cmp.Compare(b.Map-b.Played, a.Map-a.Played)
+		})
+	case "share":
+		slices.SortStableFunc(list, func(a, b performance.ProfilePlay) int {
+			return cmp.Compare(share(a), share(b))
+		})
+	}
+	total := len(list)
+	list = list[:min(limit, total)]
+	type item struct {
+		performance.ProfilePlay
+		Share float64 `json:"share"`
+		Loss  float64 `json:"loss"`
+	}
+	items := make([]item, len(list))
+	for i, p := range list {
+		items[i] = item{ProfilePlay: p, Share: share(p), Loss: p.Map - p.Played}
+	}
+	return ctx.JSON(fiber.Map{"skill": ctx.Params("skill"), "total": total, "sort": sortBy, "plays": items})
 }
 
 // Get serves GET /api/osu/replays/:name: one replay with its curves.

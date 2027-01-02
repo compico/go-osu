@@ -83,3 +83,22 @@ export interface Profile {
   weight: number
   skills: ProfileSkill[]
 }
+
+/** The best play of a beatmap in one skill (GET /api/osu/profile/:skill). */
+export interface SkillPlay {
+  replay: string
+  beatmap_id: number
+  beatmap_set_id: number
+  song_title: string
+  artist_name: string
+  difficulty: string
+  mods: string
+  played: number
+  map: number
+  /** played / map, 0..1 */
+  share: number
+  /** map - played */
+  loss: number
+}
+
+export type SkillPlaySort = 'loss' | 'share' | 'played'
