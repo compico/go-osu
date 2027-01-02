@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/compico/go-osu/internal/http/response"
-	"github.com/compico/go-osu/internal/model"
 	"github.com/compico/go-osu/internal/performance"
 	"github.com/compico/go-osu/internal/repository"
 	"github.com/compico/go-osu/internal/service"
@@ -164,20 +163,29 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	return ctx.JSON(fiber.Map{"skill": ctx.Params("skill"), "total": total, "offset": offset, "sort": sortBy, "plays": items})
 }
 
-// Get serves GET /api/osu/replays/:name: one replay with its curves.
-func (h *OsuReplaysHandler) Get(ctx fiber.Ctx) error {
-	row, err := h.replays.Replay(ctx, ctx.Params("name"))
+// Open serves POST /api/osu/replays/:name/open: the game opens the replay.
+func (h *OsuReplaysHandler) Open(ctx fiber.Ctx) error {
+	err := h.replays.OpenReplay(ctx.Params("name"))
+	if errors.Is(err, service.ErrReplayNotFound) {
+		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Replay not found"})
+	}
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
-	if row == nil {
-		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Replay not found"})
-	}
-	return h.reply(ctx, *row)
+	return ctx.SendStatus(fiber.StatusNoContent)
 }
 
-func (h *OsuReplaysHandler) reply(ctx fiber.Ctx, row model.ReplayPerformance) error {
-	r, err := response.NewReplayResponse(row, true)
+// Get serves GET /api/osu/replays/:name: one replay with its curves and the
+// beatmap it was played on.
+func (h *OsuReplaysHandler) Get(ctx fiber.Ctx) error {
+	item, err := h.replays.ReplayWithBeatmap(ctx, ctx.Params("name"))
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	if item == nil {
+		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Replay not found"})
+	}
+	r, err := response.NewReplayListItemResponse(*item, true)
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}

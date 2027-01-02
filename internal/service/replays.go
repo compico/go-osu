@@ -328,6 +328,25 @@ func (s *ReplayScanner) Replay(ctx context.Context, name string) (*model.ReplayP
 	return s.repos.Performance.Get(ctx, name)
 }
 
+// ReplayWithBeatmap returns one replay with the beatmap it was played on; nil
+// when there is no such replay. The beatmap is empty when it has left the library.
+func (s *ReplayScanner) ReplayWithBeatmap(ctx context.Context, name string) (*repository.ReplayListItem, error) {
+	row, err := s.repos.Performance.Get(ctx, name)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	item := &repository.ReplayListItem{ReplayPerformance: *row}
+	info, err := s.repos.Performance.BeatmapInfo(ctx, row.BeatmapID)
+	if err != nil {
+		return nil, err
+	}
+	if info != nil {
+		item.BeatmapSetID, item.SongTitle = info.BeatmapSetID, info.SongTitle
+		item.ArtistName, item.Difficulty = info.ArtistName, info.Difficulty
+	}
+	return item, nil
+}
+
 // ReplayPage is a page of all the calculated replays.
 type ReplayPage struct {
 	Total int

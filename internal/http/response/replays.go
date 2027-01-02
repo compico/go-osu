@@ -104,6 +104,18 @@ type ReplayListResponse struct {
 	Replays []ReplayListItemResponse `json:"replays"`
 }
 
+// NewReplayListItemResponse converts one replay with its beatmap.
+func NewReplayListItemResponse(it repository.ReplayListItem, curves bool) (ReplayListItemResponse, error) {
+	r, err := NewReplayResponse(it.ReplayPerformance, curves)
+	return ReplayListItemResponse{
+		ReplayResponse: r,
+		BeatmapSetID:   it.BeatmapSetID,
+		SongTitle:      it.SongTitle,
+		ArtistName:     it.ArtistName,
+		Difficulty:     it.Difficulty,
+	}, err
+}
+
 // NewReplayListResponse converts a page of the replays.
 func NewReplayListResponse(items []repository.ReplayListItem, total, limit, offset int) (ReplayListResponse, error) {
 	out := ReplayListResponse{

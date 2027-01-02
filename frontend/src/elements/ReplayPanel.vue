@@ -23,7 +23,7 @@
           <span class="miss">{{ r.count_miss }}✕</span>
         </button>
       </div>
-      <ReplayDetail :name="selected" class="detail" />
+      <ReplayDetail :name="selected" :show-title="false" class="detail" />
     </template>
   </div>
 </template>

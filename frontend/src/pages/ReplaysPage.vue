@@ -35,7 +35,6 @@ const selected = ref<string | null>(fromLink)
 watch(items, (list) => {
   if (selected.value === null && list.length) selected.value = list[0].name
 })
-const current = () => items.value.find((r) => r.name === selected.value)
 </script>
 
 <template>
@@ -83,10 +82,6 @@ const current = () => items.value.find((r) => r.name === selected.value)
     </section>
 
     <section class="detail-side">
-      <template v-if="current()">
-        <h2 class="song-title">{{ current()!.song_title }}</h2>
-        <p class="artist">{{ current()!.artist_name }} · [{{ current()!.difficulty }}]</p>
-      </template>
       <ReplayDetail :name="selected" />
     </section>
   </div>
@@ -129,6 +124,4 @@ const current = () => items.value.find((r) => r.name === selected.value)
   margin: 8px 0; padding: 6px; border-radius: 8px; border: 1px solid var(--player-search-bg);
   background: transparent; color: var(--player-text-primary); font-size: 11px; cursor: pointer;
 }
-.song-title { font-size: 18px; margin: 0; color: var(--player-text-primary); }
-.artist { font-size: 12px; color: var(--player-text-secondary); margin: 4px 0 14px; }
 </style>

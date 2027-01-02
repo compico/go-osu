@@ -3,6 +3,18 @@
     <div v-if="loading" class="note">Loading…</div>
     <div v-else-if="error" class="note err">Could not load the replay: {{ error }}</div>
     <template v-else-if="data">
+      <template v-if="showTitle && data.song_title">
+        <h2 class="full-title">{{ data.artist_name }} — {{ data.song_title }} [{{ data.difficulty }}]</h2>
+      </template>
+      <div class="links">
+        <a class="link" :href="`osu://b/${data.beatmap_id}`" title="Open the difficulty in osu!direct">
+          <i class="bi bi-cloud-arrow-down"></i> osu!direct
+        </a>
+        <button type="button" class="link" :disabled="opening" title="Open the replay in osu!" @click="openReplay(data.name)">
+          <i class="bi bi-play-circle"></i> Watch in osu!
+        </button>
+        <span v-if="openError" class="open-err">{{ openError }}</span>
+      </div>
       <div class="summary">
         <span class="badge">{{ data.mods }}</span>
         <span class="when">{{ formatPlayedAt(data.played_at) }}</span>
@@ -38,12 +50,33 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed, ref, toRef } from 'vue'
 import { formatPlayedAt, useReplay } from '@/composables/useReplays'
 import ReplayGraph from './ReplayGraph.vue'
 
-const props = defineProps<{ name: string | null | undefined }>()
+const props = withDefaults(defineProps<{ name: string | null | undefined; showTitle?: boolean }>(), {
+  showTitle: true,
+})
 const { data, loading, error } = useReplay(toRef(props, 'name'))
+
+// The game opens the replay (POST /api/osu/replays/:name/open).
+const opening = ref(false)
+const openError = ref<string | null>(null)
+async function openReplay(name: string) {
+  opening.value = true
+  openError.value = null
+  try {
+    const res = await fetch(`/api/osu/replays/${encodeURIComponent(name)}/open`, { method: 'POST' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      throw new Error(body?.error ?? `HTTP ${res.status}`)
+    }
+  } catch (e) {
+    openError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    opening.value = false
+  }
+}
 
 const LABELS: Record<string, string> = {
   stamina: 'Stamina', tenacity: 'Tenacity', agility: 'Agility', precision: 'Precision',
@@ -56,6 +89,15 @@ const pct = (v: number) => Math.min(100, (v / top.value) * 100)
 </script>
 
 <style scoped>
+.full-title { font-size: 16px; line-height: 1.3; margin: 0 0 8px; color: var(--player-text-primary); overflow-wrap: anywhere; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.link {
+  font-size: 10.5px; padding: 3px 10px; border-radius: 10px; text-decoration: none; cursor: pointer;
+  border: 1px solid var(--player-search-bg); background: transparent; color: var(--player-text-secondary);
+}
+.link:hover:not(:disabled) { border-color: var(--osu-pink); color: var(--osu-pink); }
+.link:disabled { opacity: 0.6; cursor: progress; }
+.open-err { font-size: 10.5px; color: var(--osu-pink); }
 .note { font-size: 11px; color: var(--player-text-meta); }
 .err { color: var(--osu-pink); }
 .summary { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }

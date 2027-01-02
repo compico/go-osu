@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/compico/go-osu/internal/osg"
@@ -165,4 +166,28 @@ func (s *ReplayScanner) ExportReplay(ctx context.Context, name string) ([]byte, 
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// OpenReplay opens a replay in the game, like a double click on the .osr file
+// does: osu! (started if it is not running) plays it.
+func (s *ReplayScanner) OpenReplay(name string) error {
+	rf, ok := parseReplayName(name)
+	if !ok {
+		return ErrReplayNotFound
+	}
+	osr := filepath.Join(s.osu.gamePath, "Data", "r", rf.name+".osr")
+	if _, err := os.Stat(osr); err != nil {
+		return fmt.Errorf("%w: %v", ErrReplayNotFound, err)
+	}
+	exe := filepath.Join(s.osu.gamePath, "osu!.exe")
+	if _, err := os.Stat(exe); err != nil {
+		return fmt.Errorf("osu!.exe is not in %s: %w", s.osu.gamePath, err)
+	}
+	cmd := exec.Command(exe, osr)
+	cmd.Dir = s.osu.gamePath
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start osu!: %w", err)
+	}
+	go func() { _ = cmd.Wait() }() // not to leave a zombie
+	return nil
 }
