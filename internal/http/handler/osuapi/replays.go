@@ -112,14 +112,17 @@ func (h *OsuReplaysHandler) Export(ctx fiber.Ctx) error {
 // SkillPlays serves GET /api/osu/profile/:skill?sort=&limit=: the best play of
 // every beatmap in the skill, to see which maps it suffers on. sort is "loss"
 // (default: the most that was lost, map - played), "share" (the lowest played /
-// map) or "played" (the best first); limit is 50 by default, 500 at most.
+// map) or "played" (the best first); limit is 20 by default, 100 at most, offset
+// pages through the list. It is the list of the best plays of the skill (the top
+// performance.ProfileTop, the ones that make its value), not of every map played.
 // The maps that are out of reach (performance.OutlierFactor) are left out
 // unless outliers=true.
 func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
-	limit := fiber.Query[int](ctx, "limit", 50)
+	limit := fiber.Query[int](ctx, "limit", 20)
+	offset := fiber.Query[int](ctx, "offset", 0)
 	sortBy := ctx.Query("sort", "loss")
-	if limit < 1 || limit > 500 || (sortBy != "loss" && sortBy != "share" && sortBy != "played") {
-		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "limit must be 1..500, sort is loss, share or played"})
+	if limit < 1 || limit > performance.ProfileTop || offset < 0 || (sortBy != "loss" && sortBy != "share" && sortBy != "played") {
+		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "limit must be 1..100, offset not negative, sort is loss, share or played"})
 	}
 	list, ok, err := h.replays.SkillPlays(ctx, ctx.Params("skill"))
 	if err != nil {
@@ -132,6 +135,9 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 		// the maps that are out of reach are left out, like in the profile
 		list = slices.DeleteFunc(list, func(p performance.ProfilePlay) bool { return p.Outlier })
 	}
+	// Only the best plays of the skill, the ones that make its value: the maps
+	// that were passed on D or barely opened are not "bad results" to work on.
+	list = list[:min(performance.ProfileTop, len(list))]
 	share := func(p performance.ProfilePlay) float64 { return p.Played / p.Map }
 	switch sortBy {
 	case "loss":
@@ -144,7 +150,8 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 		})
 	}
 	total := len(list)
-	list = list[:min(limit, total)]
+	list = list[min(offset, total):]
+	list = list[:min(limit, len(list))]
 	type item struct {
 		performance.ProfilePlay
 		Share float64 `json:"share"`
@@ -154,7 +161,7 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	for i, p := range list {
 		items[i] = item{ProfilePlay: p, Share: share(p), Loss: p.Map - p.Played}
 	}
-	return ctx.JSON(fiber.Map{"skill": ctx.Params("skill"), "total": total, "sort": sortBy, "plays": items})
+	return ctx.JSON(fiber.Map{"skill": ctx.Params("skill"), "total": total, "offset": offset, "sort": sortBy, "plays": items})
 }
 
 // Get serves GET /api/osu/replays/:name: one replay with its curves.

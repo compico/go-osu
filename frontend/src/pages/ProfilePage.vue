@@ -22,18 +22,24 @@ const playsLoading = ref(false)
 const playsError = ref<string | null>(null)
 let generation = 0
 
-async function loadPlays() {
+const PAGE = 20
+
+/** Loads the first page of the list of the open skill, or the next one. */
+async function loadPlays(more = false) {
   const skill = openSkill.value
   if (!skill) return
   const mine = ++generation
   playsLoading.value = true
   playsError.value = null
+  const offset = more ? plays.value.length : 0
   try {
-    const res = await fetch(`/api/osu/profile/${skill}?sort=${sort.value}&limit=40&outliers=${withOutliers.value}`)
+    const res = await fetch(
+      `/api/osu/profile/${skill}?sort=${sort.value}&limit=${PAGE}&offset=${offset}&outliers=${withOutliers.value}`,
+    )
     const body = await res.json().catch(() => null)
     if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
     if (mine !== generation) return
-    plays.value = body.plays
+    plays.value = more ? plays.value.concat(body.plays) : body.plays
     playsTotal.value = body.total
   } catch (e) {
     if (mine !== generation) return
@@ -42,7 +48,7 @@ async function loadPlays() {
     if (mine === generation) playsLoading.value = false
   }
 }
-watch([openSkill, sort, withOutliers], loadPlays)
+watch([openSkill, sort, withOutliers], () => loadPlays())
 function toggle(skill: string) {
   openSkill.value = openSkill.value === skill ? null : skill
 }
@@ -81,7 +87,7 @@ const rows = computed(() => {
     <template v-else>
       <p class="hint">
         From {{ data!.replays }} replays: for each skill the best play of every beatmap, the top
-        {{ data!.top }} weighted by {{ data!.weight }}<sup>n</sup>, like the pp. Maps whose value in a skill is over 2× your best play in it (extreme ones) are left out as out of reach.
+        {{ data!.top }} weighted by {{ data!.weight }}<sup>n</sup>, like the pp. Maps whose value in a skill is over 2× your best play in it (extreme ones) are left out as out of reach. Clicking a skill shows the maps of its top {{ data!.top }} plays (the ones that make its value), so passes on D and barely opened maps are not in the way: sort by «Lost the most» to see the maps where a little push brings the most.
         <b>Share</b> is the weighted value against the same sum for perfect plays of the same maps: skills are on
         different scales, and this is what compares them; the lowest share is the skill that suffers.
         <b>Level</b> is the typical top play on the skill's own scale; <b>Efficiency</b> is how much of the skill
@@ -136,7 +142,7 @@ const rows = computed(() => {
               <input v-model="withOutliers" type="checkbox" /> extreme maps
               <span v-if="r.excluded" class="dim">({{ r.excluded }} left out)</span>
             </label>
-            <span class="dim small">{{ plays.length }} of {{ playsTotal }} maps</span>
+            <span class="dim small">{{ plays.length }} of {{ playsTotal }} best plays</span>
           </div>
           <div v-if="playsError" class="note err">{{ playsError }}</div>
           <div v-else-if="playsLoading && !plays.length" class="note">Loading…</div>
@@ -153,6 +159,13 @@ const rows = computed(() => {
             <span class="map-num">{{ p.played.toFixed(0) }}<span class="of">/{{ p.map.toFixed(0) }}</span></span>
             <span class="map-share">{{ (p.share * 100).toFixed(0) }}%</span>
           </RouterLink>
+          <button
+            v-if="plays.length < playsTotal"
+            type="button"
+            class="more"
+            :disabled="playsLoading"
+            @click="loadPlays(true)"
+          >{{ playsLoading ? 'Loading…' : 'Show more' }}</button>
         </div>
         </template>
       </div>
@@ -180,6 +193,11 @@ const rows = computed(() => {
 }
 .sort.on { border-color: var(--osu-pink); background: var(--osu-pink-subtle); color: var(--osu-pink); }
 .check { display: inline-flex; align-items: center; gap: 5px; }
+.more {
+  margin-top: 8px; padding: 5px 14px; border-radius: 10px; font-size: 11px; cursor: pointer;
+  border: 1px solid var(--player-search-bg); background: transparent; color: var(--player-text-primary);
+}
+.more:hover:not(:disabled) { border-color: var(--osu-pink); color: var(--osu-pink); }
 .small { font-size: 10px; margin-left: auto; }
 .map-row {
   display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px;
