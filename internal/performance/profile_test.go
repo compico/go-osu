@@ -53,3 +53,19 @@ func TestProfileEmptySkill(t *testing.T) {
 		t.Errorf("unused skill = %+v", p)
 	}
 }
+
+func TestProfileShareIsTheWeightedPartOfTheCeiling(t *testing.T) {
+	plays := []Play{
+		play("a", 1, 100, 100),
+		play("b", 2, 80, 40),
+	}
+	got := Profile(plays)[2]
+	wantCeiling := 100 + 0.95*80
+	wantWeighted := 100 + 0.95*40
+	if math.Abs(got.Ceiling-wantCeiling) > 1e-9 || math.Abs(got.Share-wantWeighted/wantCeiling) > 1e-9 {
+		t.Fatalf("ceiling %v share %v", got.Ceiling, got.Share)
+	}
+	if s := Profile([]Play{play("a", 1, 100, 100)})[2].Share; s != 1 {
+		t.Errorf("a perfect play: share %v", s)
+	}
+}
