@@ -15,6 +15,7 @@ const SORTS: { key: SkillPlaySort; label: string }[] = [
   { key: 'share', label: 'Lowest share' },
   { key: 'played', label: 'Best' },
 ]
+const withOutliers = ref(false)
 const plays = ref<SkillPlay[]>([])
 const playsTotal = ref(0)
 const playsLoading = ref(false)
@@ -28,7 +29,7 @@ async function loadPlays() {
   playsLoading.value = true
   playsError.value = null
   try {
-    const res = await fetch(`/api/osu/profile/${skill}?sort=${sort.value}&limit=40`)
+    const res = await fetch(`/api/osu/profile/${skill}?sort=${sort.value}&limit=40&outliers=${withOutliers.value}`)
     const body = await res.json().catch(() => null)
     if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
     if (mine !== generation) return
@@ -41,7 +42,7 @@ async function loadPlays() {
     if (mine === generation) playsLoading.value = false
   }
 }
-watch([openSkill, sort], loadPlays)
+watch([openSkill, sort, withOutliers], loadPlays)
 function toggle(skill: string) {
   openSkill.value = openSkill.value === skill ? null : skill
 }
@@ -51,7 +52,8 @@ const LABELS: Record<string, string> = {
   reading: 'Reading', memory: 'Memory', accuracy: 'Accuracy', reaction: 'Reaction',
 }
 
-// Skills are on different scales (Agility is in thousands, Reading in hundreds),
+// Maps whose value in a skill is over 2 times the best play in it (extreme ones)
+// are left out by the server as out of reach. Skills are on different scales (Agility is in thousands, Reading in hundreds),
 // so they are compared by the share: what part of what the played maps offer in
 // the skill the player has shown. The lowest share is the skill that suffers.
 const MIN_PLAYS = 5
@@ -79,7 +81,7 @@ const rows = computed(() => {
     <template v-else>
       <p class="hint">
         From {{ data!.replays }} replays: for each skill the best play of every beatmap, the top
-        {{ data!.top }} weighted by {{ data!.weight }}<sup>n</sup>, like the pp.
+        {{ data!.top }} weighted by {{ data!.weight }}<sup>n</sup>, like the pp. Maps whose value in a skill is over 2× your best play in it (extreme ones) are left out as out of reach.
         <b>Share</b> is the weighted value against the same sum for perfect plays of the same maps: skills are on
         different scales, and this is what compares them; the lowest share is the skill that suffers.
         <b>Level</b> is the typical top play on the skill's own scale; <b>Efficiency</b> is how much of the skill
@@ -130,6 +132,10 @@ const rows = computed(() => {
               :aria-pressed="sort === o.key"
               @click="sort = o.key"
             >{{ o.label }}</button>
+            <label class="sort check">
+              <input v-model="withOutliers" type="checkbox" /> extreme maps
+              <span v-if="r.excluded" class="dim">({{ r.excluded }} left out)</span>
+            </label>
             <span class="dim small">{{ plays.length }} of {{ playsTotal }} maps</span>
           </div>
           <div v-if="playsError" class="note err">{{ playsError }}</div>
@@ -142,7 +148,7 @@ const rows = computed(() => {
           >
             <span class="map-main">
               <span class="map-song">{{ p.artist_name }} — {{ p.song_title }}</span>
-              <span class="map-diff">[{{ p.difficulty }}] · {{ p.mods }}</span>
+              <span class="map-diff">[{{ p.difficulty }}] · {{ p.mods }}<template v-if="p.outlier"> · out of reach</template></span>
             </span>
             <span class="map-num">{{ p.played.toFixed(0) }}<span class="of">/{{ p.map.toFixed(0) }}</span></span>
             <span class="map-share">{{ (p.share * 100).toFixed(0) }}%</span>
@@ -173,6 +179,7 @@ const rows = computed(() => {
   border: 1px solid var(--player-search-bg); background: transparent; color: var(--player-text-primary);
 }
 .sort.on { border-color: var(--osu-pink); background: var(--osu-pink-subtle); color: var(--osu-pink); }
+.check { display: inline-flex; align-items: center; gap: 5px; }
 .small { font-size: 10px; margin-left: auto; }
 .map-row {
   display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px;

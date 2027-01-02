@@ -113,6 +113,8 @@ func (h *OsuReplaysHandler) Export(ctx fiber.Ctx) error {
 // every beatmap in the skill, to see which maps it suffers on. sort is "loss"
 // (default: the most that was lost, map - played), "share" (the lowest played /
 // map) or "played" (the best first); limit is 50 by default, 500 at most.
+// The maps that are out of reach (performance.OutlierFactor) are left out
+// unless outliers=true.
 func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	limit := fiber.Query[int](ctx, "limit", 50)
 	sortBy := ctx.Query("sort", "loss")
@@ -125,6 +127,10 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	}
 	if !ok {
 		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Unknown skill"})
+	}
+	if ctx.Query("outliers") != "true" {
+		// the maps that are out of reach are left out, like in the profile
+		list = slices.DeleteFunc(list, func(p performance.ProfilePlay) bool { return p.Outlier })
 	}
 	share := func(p performance.ProfilePlay) float64 { return p.Played / p.Map }
 	switch sortBy {

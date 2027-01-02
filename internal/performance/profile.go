@@ -18,6 +18,12 @@ const (
 	// highest value that the player has met in the skill are the ones that
 	// show how well it is played (see Efficiency).
 	demanding = 0.5
+	// OutlierFactor: a beatmap whose value in a skill is more than this many
+	// times the best that the player has shown in it is out of reach for now
+	// (an extreme map: a 2B one, with invisible objects), and it is left out of
+	// the profile, so that the profile is about the maps where a little work
+	// brings something.
+	OutlierFactor = 2
 	// profileBest is how many best plays of a skill are returned.
 	profileBest = 5
 )
@@ -47,6 +53,8 @@ type ProfilePlay struct {
 	Beatmap int32   `json:"beatmap_id"`
 	Played  float64 `json:"played"`
 	Map     float64 `json:"map"`
+	// Outlier: the map is out of reach, see OutlierFactor.
+	Outlier bool `json:"outlier"`
 	PlayInfo
 }
 
@@ -74,8 +82,11 @@ type SkillProfile struct {
 	// player gives the skill away where it is needed.
 	Efficiency float64 `json:"efficiency"`
 	// Plays is the number of the beatmaps that ask for the skill at all.
-	Plays int           `json:"plays"`
-	Best  []ProfilePlay `json:"best"`
+	Plays int `json:"plays"`
+	// Excluded is the number of the beatmaps that are left out as out of
+	// reach, see OutlierFactor.
+	Excluded int           `json:"excluded"`
+	Best     []ProfilePlay `json:"best"`
 }
 
 // Profile builds the profile from the plays: for every skill the best play of
@@ -89,12 +100,12 @@ func Profile(plays []Play) []SkillProfile {
 }
 
 // SkillPlays returns the best play of every beatmap in a skill, by the value
-// of the skill (the best first); the beatmaps that do not have the skill are
+// of the skill (the best first), with the out-of-reach maps marked; the beatmaps that do not have the skill are
 // left out. skill is a name from Skills, ok is false for another one.
 func SkillPlays(skill string, plays []Play) (list []ProfilePlay, ok bool) {
 	for i, name := range Skills {
 		if name == skill {
-			return bestPlays(i, plays), true
+			return markOutliers(bestPlays(i, plays)), true
 		}
 	}
 	return nil, false
@@ -124,10 +135,29 @@ func bestPlays(idx int, plays []Play) []ProfilePlay {
 	return list
 }
 
-func skillProfile(name string, idx int, plays []Play) SkillProfile {
-	list := bestPlays(idx, plays)
+// markOutliers marks the plays of the beatmaps that are out of reach: their
+// value in the skill is over OutlierFactor times the best play in the skill.
+func markOutliers(list []ProfilePlay) []ProfilePlay {
+	var peak float64
+	for _, p := range list {
+		peak = max(peak, p.Played)
+	}
+	for i := range list {
+		list[i].Outlier = peak > 0 && list[i].Map > OutlierFactor*peak
+	}
+	return list
+}
 
-	sp := SkillProfile{Skill: name, Plays: len(list), Best: []ProfilePlay{}}
+func skillProfile(name string, idx int, plays []Play) SkillProfile {
+	all := markOutliers(bestPlays(idx, plays))
+	list := make([]ProfilePlay, 0, len(all))
+	for _, p := range all {
+		if !p.Outlier {
+			list = append(list, p)
+		}
+	}
+
+	sp := SkillProfile{Skill: name, Plays: len(list), Excluded: len(all) - len(list), Best: []ProfilePlay{}}
 	if len(list) == 0 {
 		return sp
 	}
