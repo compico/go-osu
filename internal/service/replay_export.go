@@ -191,3 +191,34 @@ func (s *ReplayScanner) OpenReplay(name string) error {
 	go func() { _ = cmd.Wait() }() // not to leave a zombie
 	return nil
 }
+
+// OpenBeatmap hands the .osu file of a difficulty to the game, like a double
+// click on it does (osu! is started if it is not running). It is the way to
+// open the map in the game itself: the osu:// links of the game open its site.
+func (s *ReplayScanner) OpenBeatmap(ctx context.Context, beatmapID int32) error {
+	index, err := s.repos.Beatmaps.MD5Index(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ref := range index {
+		if ref.ID != beatmapID {
+			continue
+		}
+		path := filepath.Join(s.osu.songsPath, ref.FolderName, ref.File)
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("%w: %v", ErrReplayNotFound, err)
+		}
+		exe := filepath.Join(s.osu.gamePath, "osu!.exe")
+		if _, err := os.Stat(exe); err != nil {
+			return fmt.Errorf("osu!.exe is not in %s: %w", s.osu.gamePath, err)
+		}
+		cmd := exec.Command(exe, path)
+		cmd.Dir = s.osu.gamePath
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("start osu!: %w", err)
+		}
+		go func() { _ = cmd.Wait() }()
+		return nil
+	}
+	return ErrReplayNotFound
+}

@@ -10,6 +10,9 @@
         <a class="link" :href="`osu://b/${data.beatmap_id}`" title="Open the difficulty in osu!direct">
           <i class="bi bi-cloud-arrow-down"></i> osu!direct
         </a>
+        <button type="button" class="link" :disabled="opening" title="Hand the beatmap file to osu!" @click="openBeatmap(data.beatmap_id)">
+          <i class="bi bi-music-note-beamed"></i> Open map in osu!
+        </button>
         <button type="button" class="link" :disabled="opening" title="Open the replay in osu!" @click="openReplay(data.name)">
           <i class="bi bi-play-circle"></i> Watch in osu!
         </button>
@@ -62,11 +65,15 @@ const { data, loading, error } = useReplay(toRef(props, 'name'))
 // The game opens the replay (POST /api/osu/replays/:name/open).
 const opening = ref(false)
 const openError = ref<string | null>(null)
-async function openReplay(name: string) {
+const openReplay = (name: string) => post(`/api/osu/replays/${encodeURIComponent(name)}/open`)
+// The game is given the beatmap file (POST /api/osu/songs/:id/open).
+const openBeatmap = (id: number) => post(`/api/osu/songs/${id}/open`)
+
+async function post(url: string) {
   opening.value = true
   openError.value = null
   try {
-    const res = await fetch(`/api/osu/replays/${encodeURIComponent(name)}/open`, { method: 'POST' })
+    const res = await fetch(url, { method: 'POST' })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
       throw new Error(body?.error ?? `HTTP ${res.status}`)

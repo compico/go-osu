@@ -190,6 +190,20 @@ func (h *OsuReplaysHandler) Open(ctx fiber.Ctx) error {
 	return ctx.SendStatus(fiber.StatusNoContent)
 }
 
+// OpenBeatmap serves POST /api/osu/songs/:difficulty_id/open: the game is given
+// the .osu file of the difficulty (see ReplayScanner.OpenBeatmap).
+func (h *OsuReplaysHandler) OpenBeatmap(ctx fiber.Ctx) error {
+	id := fiber.Params[int](ctx, "difficulty_id", 0)
+	err := h.replays.OpenBeatmap(ctx, int32(id))
+	if errors.Is(err, service.ErrReplayNotFound) {
+		return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Beatmap not found"})
+	}
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	return ctx.SendStatus(fiber.StatusNoContent)
+}
+
 // Get serves GET /api/osu/replays/:name: one replay with its curves and the
 // beatmap it was played on.
 func (h *OsuReplaysHandler) Get(ctx fiber.Ctx) error {
