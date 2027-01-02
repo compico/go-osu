@@ -99,10 +99,10 @@ func TestMissesAtThePeakTakeTheSkill(t *testing.T) {
 	r := all(Great)
 	r[3], r[4], r[5], r[6], r[7] = Miss, Miss, Miss, Miss, Miss // all around 5 s
 	a := find(t, Compute(input(r)), "agility")
-	// At 5 s the window holds objects 3..7: all misses, the peak is lost. The
-	// last point (4) has objects 7..9, one of them is a miss: 4 * 2/3. Half of
-	// the play is lost: all times 0.5.
-	if !near(a.Map, 8) || !near(a.Played, 4*2.0/3.0*0.5) {
+	// At 5 s the window holds objects 3..7: all misses, and it is the only
+	// point that is close to the peak (8; the others are 2 and 4): nothing of
+	// the skill is shown.
+	if !near(a.Map, 8) || !near(a.Played, 0) {
 		t.Fatalf("map %v played %v", a.Map, a.Played)
 	}
 }
@@ -202,5 +202,46 @@ func TestGapInTheObjectsIsJudgedByTheNeighbours(t *testing.T) {
 	// overall: (0 + 0.5 + 0 + 0)/4; the neighbours: (0.5 + 0)/2
 	if want := 8 * 0.125 * 0.25; !near(a.Played, want) {
 		t.Fatalf("played %v, want %v", a.Played, want)
+	}
+}
+
+// The skill is judged by the 90th percentile of the quality at the plateau, not
+// by its luckiest point.
+func TestPlateauIsJudgedByThePercentile(t *testing.T) {
+	var points []skills.StrainPoint
+	var times []float64
+	var results []Result
+	// 10 windows of the plateau, far from each other; the play is a 100 in
+	// nine of them and a 300 in the last one.
+	for i := 0; i < 10; i++ {
+		points = append(points, skills.StrainPoint{Time: i * 10000, Value: 10})
+		times = append(times, float64(i*10000))
+		results = append(results, Ok)
+	}
+	results[9] = Great
+	got := find(t, Compute(Input{
+		Curves: &skills.Curves{Speed: 1, Agility: points}, ObjectTimes: times, Results: results,
+	}), "agility")
+	overall := (9*0.5 + 1) / 10
+	// sorted: nine 0.5*overall, then 1*overall; the 90th percentile is the 9th
+	// of 10 (nearest rank): still 0.5, the lucky 300 does not count.
+	if want := 10 * 0.5 * overall; !near(got.Played, want) {
+		t.Fatalf("played %v, want %v", got.Played, want)
+	}
+}
+
+func TestPercentile(t *testing.T) {
+	v := []float64{5, 1, 4, 2, 3, 9, 8, 7, 6, 10}
+	if got := percentile(v, 0.9); got != 9 {
+		t.Errorf("p90 = %v", got)
+	}
+	if got := percentile(v, 1); got != 10 {
+		t.Errorf("max = %v", got)
+	}
+	if got := percentile(nil, 0.9); got != 0 {
+		t.Errorf("empty = %v", got)
+	}
+	if v[0] != 5 {
+		t.Error("the values must stay as they were")
 	}
 }
