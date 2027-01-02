@@ -108,6 +108,8 @@ func (s *Server) RegisterRoutes(
 	)
 
 	s.apiRouter.Get("/osu/songs/:difficulty_id<int>/replays", osuReplaysHandler.OfBeatmap)
+
+	s.apiRouter.Post("/osu/songs/:difficulty_id<int>/open", osuReplaysHandler.OpenBeatmap)
 	s.apiRouter.Get("/osu/profile", osuReplaysHandler.Profile)
 	s.apiRouter.Get("/osu/profile/:skill", osuReplaysHandler.SkillPlays)
 	s.apiRouter.Get("/osu/replays", osuReplaysHandler.List)
