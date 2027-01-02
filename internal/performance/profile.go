@@ -47,6 +47,14 @@ type SkillProfile struct {
 	// Level is Weighted divided by the sum of the weights: on the scale of the
 	// skill itself, the "typical top play".
 	Level float64 `json:"level"`
+	// Ceiling is Weighted for a perfect play of the same beatmaps: the same
+	// weights over the hardest maps of the skill that the player has played, so
+	// how much the skill could have brought. Skills are on different scales, and
+	// it is the way to compare them.
+	Ceiling float64 `json:"ceiling"`
+	// Share is Weighted / Ceiling (0..1): how much of what the played maps offer
+	// in the skill the player has shown.
+	Share float64 `json:"share"`
 	// Efficiency is the part of the skill that was shown (0..1) in the plays
 	// of beatmaps that ask for it much, see demanding: it is low when the
 	// player gives the skill away where it is needed.
@@ -104,6 +112,30 @@ func skillProfile(name string, idx int, plays []Play) SkillProfile {
 		w *= ProfileWeight
 	}
 	sp.Level = sp.Weighted / sumW
+
+	// The ceiling: the same weights over the hardest maps of the skill.
+	hardest := map[int32]float64{}
+	for _, p := range plays {
+		if idx < len(p.Map) && p.Map[idx] > hardest[p.Beatmap] {
+			hardest[p.Beatmap] = p.Map[idx]
+		}
+	}
+	maps := make([]float64, 0, len(hardest))
+	for _, v := range hardest {
+		maps = append(maps, v)
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(maps)))
+	w = 1
+	for i, v := range maps {
+		if i >= ProfileTop {
+			break
+		}
+		sp.Ceiling += w * v
+		w *= ProfileWeight
+	}
+	if sp.Ceiling > 0 {
+		sp.Share = sp.Weighted / sp.Ceiling
+	}
 
 	var topMap float64
 	for _, p := range list {

@@ -10,19 +10,18 @@ const LABELS: Record<string, string> = {
   reading: 'Reading', memory: 'Memory', accuracy: 'Accuracy', reaction: 'Reaction',
 }
 
-// Skills are on different scales, so the bars are scaled to the player's own
-// best skill, and the weak spot is told by the efficiency: how much of the
-// skill is shown where the maps ask for it.
+// Skills are on different scales (Agility is in thousands, Reading in hundreds),
+// so they are compared by the share: what part of what the played maps offer in
+// the skill the player has shown. The lowest share is the skill that suffers.
 const MIN_PLAYS = 5
 
 const rows = computed(() => {
   const skills = (data.value?.skills ?? []).filter((s) => s.plays > 0)
-  const top = Math.max(1, ...skills.map((s) => s.level))
   const rated = skills.filter((s) => s.plays >= MIN_PLAYS)
-  const weakest = rated.length > 1 ? rated.reduce((a, b) => (b.efficiency < a.efficiency ? b : a)).skill : null
+  const weakest = rated.length > 1 ? rated.reduce((a, b) => (b.share < a.share ? b : a)).skill : null
   return skills
-    .map((s) => ({ ...s, label: LABELS[s.skill] ?? s.skill, pct: (s.level / top) * 100, weak: s.skill === weakest }))
-    .sort((a, b) => b.weighted - a.weighted)
+    .map((s) => ({ ...s, label: LABELS[s.skill] ?? s.skill, pct: s.share * 100, weak: s.skill === weakest }))
+    .sort((a, b) => b.share - a.share)
 })
 </script>
 
@@ -40,14 +39,17 @@ const rows = computed(() => {
       <p class="hint">
         From {{ data!.replays }} replays: for each skill the best play of every beatmap, the top
         {{ data!.top }} weighted by {{ data!.weight }}<sup>n</sup>, like the pp.
+        <b>Share</b> is the weighted value against the same sum for perfect plays of the same maps: skills are on
+        different scales, and this is what compares them; the lowest share is the skill that suffers.
         <b>Level</b> is the typical top play on the skill's own scale; <b>Efficiency</b> is how much of the skill
-        you show on the maps that ask for it. The lowest efficiency is the skill that suffers.
+        you show on the maps that ask for it.
       </p>
 
       <div class="table">
         <div class="tr th">
           <span class="c-skill">Skill</span>
           <span class="c-bar"></span>
+          <span class="c-num">Share</span>
           <span class="c-num">Weighted</span>
           <span class="c-num">Level</span>
           <span class="c-num">Peak</span>
@@ -59,7 +61,8 @@ const rows = computed(() => {
           <span class="c-bar">
             <span class="track"><span class="fill" :style="{ width: r.pct + '%' }"></span></span>
           </span>
-          <span class="c-num strong">{{ r.weighted.toFixed(0) }}</span>
+          <span class="c-num strong">{{ (r.share * 100).toFixed(1) }}%</span>
+          <span class="c-num">{{ r.weighted.toFixed(0) }}</span>
           <span class="c-num">{{ r.level.toFixed(0) }}</span>
           <span class="c-num">{{ r.peak.toFixed(0) }}</span>
           <span class="c-num">{{ (r.efficiency * 100).toFixed(0) }}%</span>

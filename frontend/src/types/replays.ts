@@ -68,6 +68,10 @@ export interface ProfileSkill {
   weighted: number
   /** weighted / sum of the weights: the skill's own scale, a "typical top play". */
   level: number
+  /** Weighted for a perfect play of the same maps (the hardest ones of the skill, same weights). */
+  ceiling: number
+  /** weighted / ceiling, 0..1: the skills are on different scales, this one compares them. */
+  share: number
   /** 0..1, the part of the skill shown on the beatmaps that ask for it much. */
   efficiency: number
   plays: number
