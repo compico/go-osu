@@ -114,6 +114,31 @@ func (r *PerformanceRepo) List(ctx context.Context, limit, offset int, sort Repl
 	return rows, nil
 }
 
+// BeatmapInfo is the beatmap of a replay, for its title.
+type BeatmapInfo struct {
+	BeatmapSetID int32  `db:"beatmap_set_id"`
+	SongTitle    string `db:"song_title"`
+	ArtistName   string `db:"artist_name"`
+	Difficulty   string `db:"difficulty"`
+}
+
+// BeatmapInfo returns the title of a beatmap, nil when it is not in the library.
+func (r *PerformanceRepo) BeatmapInfo(ctx context.Context, beatmapID int32) (*BeatmapInfo, error) {
+	var rows []BeatmapInfo
+	err := r.db.SelectContext(ctx, &rows, `
+		SELECT b.beatmap_set_id, bs.song_title, bs.artist_name, b.difficulty
+		FROM beatmaps b
+		JOIN beatmapsets bs ON bs.beatmap_set_id = b.beatmap_set_id
+		WHERE b.beatmap_id = ?`, beatmapID)
+	if err != nil {
+		return nil, fmt.Errorf("get beatmap %d: %w", beatmapID, err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
 // ForProfile returns every replay with the values of the skills and the
 // beatmap it was played on (no curves), to build the profile of the player.
 func (r *PerformanceRepo) ForProfile(ctx context.Context) ([]ReplayListItem, error) {

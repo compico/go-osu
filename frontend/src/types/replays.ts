@@ -35,6 +35,11 @@ export interface Replay {
   skills: ReplaySkill[]
   /** Only in the response of a single replay. */
   curves?: ReplayCurves
+  /** The beatmap: in the response of a single replay (empty when it has left the library). */
+  beatmap_set_id?: number
+  song_title?: string
+  artist_name?: string
+  difficulty?: string
 }
 
 /** A replay in the list of all the replays, with its beatmap. */
