@@ -110,4 +110,4 @@ export interface SkillPlay {
   outlier: boolean
 }
 
-export type SkillPlaySort = 'loss' | 'share' | 'played'
+export type SkillPlaySort = 'near' | 'loss' | 'share' | 'played'

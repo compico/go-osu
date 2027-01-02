@@ -12,6 +12,9 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
+// nearShare is the part of a map that a play has closed to be "almost there".
+const nearShare = 0.5
+
 // OsuReplaysHandler serves the skills that the player showed in the replays of
 // the library (see package performance).
 type OsuReplaysHandler struct {
@@ -108,20 +111,24 @@ func (h *OsuReplaysHandler) Export(ctx fiber.Ctx) error {
 	return ctx.Send(data)
 }
 
-// SkillPlays serves GET /api/osu/profile/:skill?sort=&limit=: the best play of
-// every beatmap in the skill, to see which maps it suffers on. sort is "loss"
-// (default: the most that was lost, map - played), "share" (the lowest played /
-// map) or "played" (the best first); limit is 20 by default, 100 at most, offset
-// pages through the list. It is the list of the best plays of the skill (the top
-// performance.ProfileTop, the ones that make its value), not of every map played.
-// The maps that are out of reach (performance.OutlierFactor) are left out
-// unless outliers=true.
+// SkillPlays serves GET /api/osu/profile/:skill?sort=&limit=&offset=: the best
+// plays of the skill, to see which maps it suffers on. It is the list of the
+// top performance.ProfileTop plays (the ones that make the value of the skill),
+// not of every map played; the maps that are out of reach
+// (performance.OutlierFactor) are left out unless outliers=true. sort is:
+//   - "near" (default): the plays that are half closed or more, the biggest part
+//     that is left first: a little push there brings the most;
+//   - "loss": the most lost, map - played;
+//   - "share": the lowest played / map;
+//   - "played": the best first.
+//
+// limit is 20 by default, 100 at most; offset pages through the list.
 func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	limit := fiber.Query[int](ctx, "limit", 20)
 	offset := fiber.Query[int](ctx, "offset", 0)
-	sortBy := ctx.Query("sort", "loss")
-	if limit < 1 || limit > performance.ProfileTop || offset < 0 || (sortBy != "loss" && sortBy != "share" && sortBy != "played") {
-		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "limit must be 1..100, offset not negative, sort is loss, share or played"})
+	sortBy := ctx.Query("sort", "near")
+	if limit < 1 || limit > performance.ProfileTop || offset < 0 || (sortBy != "near" && sortBy != "loss" && sortBy != "share" && sortBy != "played") {
+		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "limit must be 1..100, offset not negative, sort is near, loss, share or played"})
 	}
 	list, ok, err := h.replays.SkillPlays(ctx, ctx.Params("skill"))
 	if err != nil {
@@ -139,6 +146,14 @@ func (h *OsuReplaysHandler) SkillPlays(ctx fiber.Ctx) error {
 	list = list[:min(performance.ProfileTop, len(list))]
 	share := func(p performance.ProfilePlay) float64 { return p.Played / p.Map }
 	switch sortBy {
+	case "near":
+		// "almost there": the plays that are mostly closed (half of the map or
+		// more), the biggest part that is left first: a little push there brings
+		// the most
+		list = slices.DeleteFunc(list, func(p performance.ProfilePlay) bool { return share(p) < nearShare })
+		slices.SortStableFunc(list, func(a, b performance.ProfilePlay) int {
+			return cmp.Compare(b.Map-b.Played, a.Map-a.Played)
+		})
 	case "loss":
 		slices.SortStableFunc(list, func(a, b performance.ProfilePlay) int {
 			return cmp.Compare(b.Map-b.Played, a.Map-a.Played)
