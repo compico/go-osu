@@ -56,7 +56,7 @@
         </button>
       </div>
       <p class="graph-hint">
-        Dashed: what the map asks. Solid: what was shown. The shaded part between them is where the skill dipped.
+        Dashed: what the map asks. Solid: how that part was played. The shaded part between them is where the skill dipped. The skill value above also takes the misses and the accuracy of the whole play, like the pp in osu!.
       </p>
     </template>
   </div>
