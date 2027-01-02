@@ -76,9 +76,10 @@ func TestProfileOneExtremeMapDoesNotDecideWhichMapsCount(t *testing.T) {
 		plays = append(plays, play("n", int32(i), 100, 100))
 	}
 	got := Profile(plays)[2]
-	// with the hardest map as the reference only the extreme one would count
-	if want := 12000.0 / 13000.0; math.Abs(got.Efficiency-want) > 1e-9 {
-		t.Errorf("efficiency = %v, want %v", got.Efficiency, want)
+	// the extreme map is out of reach (1000 against the best 100), so it neither
+	// sets which maps count nor is counted
+	if got.Excluded != 1 || math.Abs(got.Efficiency-1) > 1e-9 {
+		t.Errorf("excluded %d, efficiency = %v", got.Excluded, got.Efficiency)
 	}
 	// and the failed extreme map is not in the ceiling of the best plays
 	if got.Share < 0.99 {
@@ -94,5 +95,30 @@ func TestSkillPlays(t *testing.T) {
 	}
 	if _, ok := SkillPlays("nonsense", plays); ok {
 		t.Error("unknown skill")
+	}
+}
+
+func TestProfileLeavesOutTheMapsOutOfReach(t *testing.T) {
+	plays := []Play{
+		play("a", 1, 100, 90),
+		play("b", 2, 150, 60),
+		play("x", 3, 1000, 10), // more than 2 times the best play (90): out of reach
+	}
+	got := Profile(plays)[2]
+	if got.Plays != 2 || got.Excluded != 1 {
+		t.Fatalf("plays %d excluded %d", got.Plays, got.Excluded)
+	}
+	if got.Peak != 90 {
+		t.Errorf("peak %v", got.Peak)
+	}
+	list, _ := SkillPlays("agility", plays)
+	var marked []string
+	for _, p := range list {
+		if p.Outlier {
+			marked = append(marked, p.Replay)
+		}
+	}
+	if len(marked) != 1 || marked[0] != "x" {
+		t.Errorf("marked %v", marked)
 	}
 }

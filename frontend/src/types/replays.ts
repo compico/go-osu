@@ -75,6 +75,8 @@ export interface ProfileSkill {
   /** 0..1, the part of the skill shown on the beatmaps that ask for it much. */
   efficiency: number
   plays: number
+  /** Maps left out as out of reach (more than 2 times the best play in the skill). */
+  excluded: number
 }
 
 export interface Profile {
@@ -99,6 +101,8 @@ export interface SkillPlay {
   share: number
   /** map - played */
   loss: number
+  /** Out of reach: left out of the profile unless asked for. */
+  outlier: boolean
 }
 
 export type SkillPlaySort = 'loss' | 'share' | 'played'
