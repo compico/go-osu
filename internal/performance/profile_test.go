@@ -69,3 +69,30 @@ func TestProfileShareIsTheWeightedPartOfTheCeiling(t *testing.T) {
 		t.Errorf("a perfect play: share %v", s)
 	}
 }
+
+func TestProfileOneExtremeMapDoesNotDecideWhichMapsCount(t *testing.T) {
+	plays := []Play{play("x", 0, 1000, 0)} // an extreme map, failed
+	for i := 1; i <= 120; i++ {
+		plays = append(plays, play("n", int32(i), 100, 100))
+	}
+	got := Profile(plays)[2]
+	// with the hardest map as the reference only the extreme one would count
+	if want := 12000.0 / 13000.0; math.Abs(got.Efficiency-want) > 1e-9 {
+		t.Errorf("efficiency = %v, want %v", got.Efficiency, want)
+	}
+	// and the failed extreme map is not in the ceiling of the best plays
+	if got.Share < 0.99 {
+		t.Errorf("share = %v", got.Share)
+	}
+}
+
+func TestSkillPlays(t *testing.T) {
+	plays := []Play{play("a", 1, 100, 100), play("b", 2, 80, 40), play("c", 2, 80, 60)}
+	list, ok := SkillPlays("agility", plays)
+	if !ok || len(list) != 2 || list[0].Replay != "a" || list[1].Replay != "c" {
+		t.Fatalf("list = %+v", list)
+	}
+	if _, ok := SkillPlays("nonsense", plays); ok {
+		t.Error("unknown skill")
+	}
+}

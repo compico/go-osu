@@ -1,6 +1,9 @@
 package performance
 
-import "sort"
+import (
+	"math"
+	"sort"
+)
 
 // Skills is the order of the skills in Play and in the profile.
 var Skills = []string{"stamina", "tenacity", "agility", "precision", "accuracy", "reading", "reaction", "memory"}
@@ -24,8 +27,18 @@ const (
 type Play struct {
 	Replay  string
 	Beatmap int32
+	Info    PlayInfo
 	Map     []float64
 	Played  []float64
+}
+
+// PlayInfo says what was played: the beatmap and the mods.
+type PlayInfo struct {
+	SetID      int32  `json:"beatmap_set_id"`
+	Title      string `json:"song_title"`
+	Artist     string `json:"artist_name"`
+	Difficulty string `json:"difficulty"`
+	Mods       string `json:"mods"`
 }
 
 // ProfilePlay is a play in the list of the best ones of a skill.
@@ -34,6 +47,7 @@ type ProfilePlay struct {
 	Beatmap int32   `json:"beatmap_id"`
 	Played  float64 `json:"played"`
 	Map     float64 `json:"map"`
+	PlayInfo
 }
 
 // SkillProfile is a skill of the player.
@@ -48,12 +62,12 @@ type SkillProfile struct {
 	// skill itself, the "typical top play".
 	Level float64 `json:"level"`
 	// Ceiling is Weighted for a perfect play of the same beatmaps: the same
-	// weights over the hardest maps of the skill that the player has played, so
-	// how much the skill could have brought. Skills are on different scales, and
-	// it is the way to compare them.
+	// weights over the difficulty of the same best plays. Skills are on
+	// different scales, and it is the way to compare them. The maps that are
+	// not among the best plays (an extreme map that was failed) are not in it.
 	Ceiling float64 `json:"ceiling"`
-	// Share is Weighted / Ceiling (0..1): how much of what the played maps offer
-	// in the skill the player has shown.
+	// Share is Weighted / Ceiling (0..1): how much of the difficulty of the best
+	// plays of the skill the player has converted.
 	Share float64 `json:"share"`
 	// Efficiency is the part of the skill that was shown (0..1) in the plays
 	// of beatmaps that ask for it much, see demanding: it is low when the
@@ -74,7 +88,19 @@ func Profile(plays []Play) []SkillProfile {
 	return out
 }
 
-func skillProfile(name string, idx int, plays []Play) SkillProfile {
+// SkillPlays returns the best play of every beatmap in a skill, by the value
+// of the skill (the best first); the beatmaps that do not have the skill are
+// left out. skill is a name from Skills, ok is false for another one.
+func SkillPlays(skill string, plays []Play) (list []ProfilePlay, ok bool) {
+	for i, name := range Skills {
+		if name == skill {
+			return bestPlays(i, plays), true
+		}
+	}
+	return nil, false
+}
+
+func bestPlays(idx int, plays []Play) []ProfilePlay {
 	best := map[int32]ProfilePlay{}
 	for _, p := range plays {
 		if idx >= len(p.Map) || idx >= len(p.Played) || p.Map[idx] <= 0 {
@@ -82,7 +108,7 @@ func skillProfile(name string, idx int, plays []Play) SkillProfile {
 		}
 		cur, ok := best[p.Beatmap]
 		if !ok || p.Played[idx] > cur.Played {
-			best[p.Beatmap] = ProfilePlay{Replay: p.Replay, Beatmap: p.Beatmap, Played: p.Played[idx], Map: p.Map[idx]}
+			best[p.Beatmap] = ProfilePlay{Replay: p.Replay, Beatmap: p.Beatmap, Played: p.Played[idx], Map: p.Map[idx], PlayInfo: p.Info}
 		}
 	}
 	list := make([]ProfilePlay, 0, len(best))
@@ -95,6 +121,11 @@ func skillProfile(name string, idx int, plays []Play) SkillProfile {
 		}
 		return list[a].Beatmap < list[b].Beatmap
 	})
+	return list
+}
+
+func skillProfile(name string, idx int, plays []Play) SkillProfile {
+	list := bestPlays(idx, plays)
 
 	sp := SkillProfile{Skill: name, Plays: len(list), Best: []ProfilePlay{}}
 	if len(list) == 0 {
@@ -113,34 +144,27 @@ func skillProfile(name string, idx int, plays []Play) SkillProfile {
 	}
 	sp.Level = sp.Weighted / sumW
 
-	// The ceiling: the same weights over the hardest maps of the skill.
-	hardest := map[int32]float64{}
-	for _, p := range plays {
-		if idx < len(p.Map) && p.Map[idx] > hardest[p.Beatmap] {
-			hardest[p.Beatmap] = p.Map[idx]
-		}
-	}
-	maps := make([]float64, 0, len(hardest))
-	for _, v := range hardest {
-		maps = append(maps, v)
-	}
-	sort.Sort(sort.Reverse(sort.Float64Slice(maps)))
+	// The ceiling: the same weights over the difficulty of the same plays.
 	w = 1
-	for i, v := range maps {
+	for i, p := range list {
 		if i >= ProfileTop {
 			break
 		}
-		sp.Ceiling += w * v
+		sp.Ceiling += w * p.Map
 		w *= ProfileWeight
 	}
 	if sp.Ceiling > 0 {
 		sp.Share = sp.Weighted / sp.Ceiling
 	}
 
-	var topMap float64
-	for _, p := range list {
-		topMap = max(topMap, p.Map)
+	// The reference of "asks much" is the 95th percentile of the maps, not the
+	// hardest one: a single extreme map must not decide which maps count.
+	maps := make([]float64, len(list))
+	for i, p := range list {
+		maps[i] = p.Map
 	}
+	sort.Float64s(maps)
+	topMap := maps[max(0, int(math.Ceil(0.95*float64(len(maps))))-1)]
 	var shown, asked float64
 	for _, p := range list {
 		if p.Map >= demanding*topMap {

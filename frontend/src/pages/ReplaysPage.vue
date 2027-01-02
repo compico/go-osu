@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { ReplayListItem } from '../types/replays'
 import ReplayDetail from '../elements/ReplayDetail.vue'
 import ReplayScanButton from '../elements/ReplayScanButton.vue'
@@ -27,7 +28,10 @@ function skillValue(r: ReplayListItem): string | null {
 }
 
 // The first replay of the list is open at first: the latest played game.
-const selected = ref<string | null>(null)
+// A link from the profile opens a given replay (?name=).
+const route = useRoute()
+const fromLink = typeof route.query.name === 'string' ? route.query.name : null
+const selected = ref<string | null>(fromLink)
 watch(items, (list) => {
   if (selected.value === null && list.length) selected.value = list[0].name
 })

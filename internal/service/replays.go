@@ -349,25 +349,49 @@ func (s *ReplayScanner) ListReplays(ctx context.Context, limit, offset int, sort
 	return ReplayPage{Total: total, Items: items}, nil
 }
 
-// Profile builds the skills of the player from all the calculated replays,
-// see performance.Profile.
-func (s *ReplayScanner) Profile(ctx context.Context) ([]performance.SkillProfile, int, error) {
+// profilePlays reads all the calculated replays as the plays of the profile.
+func (s *ReplayScanner) profilePlays(ctx context.Context) ([]performance.Play, error) {
 	rows, err := s.repos.Performance.ForProfile(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	plays := make([]performance.Play, len(rows))
 	for i, r := range rows {
 		// the order of performance.Skills
 		plays[i] = performance.Play{
 			Replay: r.ReplayName, Beatmap: r.BeatmapID,
+			Info: performance.PlayInfo{
+				SetID: r.BeatmapSetID, Title: r.SongTitle, Artist: r.ArtistName,
+				Difficulty: r.Difficulty, Mods: osu.Mod(r.Mods).String(),
+			},
 			Map: []float64{r.MapStamina, r.MapTenacity, r.MapAgility, r.MapPrecision,
 				r.MapAccuracy, r.MapReading, r.MapReaction, r.MapMemory},
 			Played: []float64{r.PlayedStamina, r.PlayedTenacity, r.PlayedAgility, r.PlayedPrecision,
 				r.PlayedAccuracy, r.PlayedReading, r.PlayedReaction, r.PlayedMemory},
 		}
 	}
-	return performance.Profile(plays), len(rows), nil
+	return plays, nil
+}
+
+// Profile builds the skills of the player from all the calculated replays,
+// see performance.Profile.
+func (s *ReplayScanner) Profile(ctx context.Context) ([]performance.SkillProfile, int, error) {
+	plays, err := s.profilePlays(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	return performance.Profile(plays), len(plays), nil
+}
+
+// SkillPlays returns the best play of every beatmap in a skill, see
+// performance.SkillPlays; ok is false for an unknown skill.
+func (s *ReplayScanner) SkillPlays(ctx context.Context, skill string) (list []performance.ProfilePlay, ok bool, err error) {
+	plays, err := s.profilePlays(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	list, ok = performance.SkillPlays(skill, plays)
+	return list, ok, nil
 }
 
 // ScanStatus is the state of the scanner.
