@@ -95,25 +95,93 @@ func TestPerfectPlayKeepsTheSkill(t *testing.T) {
 	}
 }
 
-func TestMissesAtThePeakTakeTheSkill(t *testing.T) {
+func TestMissesPenalizeTheSkill(t *testing.T) {
 	r := all(Great)
-	r[3], r[4], r[5], r[6], r[7] = Miss, Miss, Miss, Miss, Miss // all around 5 s
-	a := find(t, Compute(input(r)), "agility")
-	// At 5 s the window holds objects 3..7: all misses, and it is the only
-	// point that is close to the peak (8; the others are 2 and 4): nothing of
-	// the skill is shown.
-	if !near(a.Map, 8) || !near(a.Played, 0) {
-		t.Fatalf("map %v played %v", a.Map, a.Played)
+	r[3], r[4], r[5], r[6], r[7] = Miss, Miss, Miss, Miss, Miss
+	in := input(r)
+	a := find(t, Compute(in), "agility")
+	// 5 misses of 10 and 5 great: the accuracy is 0.5.
+	want := 8 * MissPenalty(5, DifficultStrainCount(in.Curves.Agility)) * 0.5
+	if !near(a.Map, 8) || !near(a.Played, want) {
+		t.Fatalf("map %v played %v, want %v", a.Map, a.Played, want)
+	}
+	// The curve still shows where: at the peak (5 s) nothing was played.
+	if got := a.Curve[1].Played; !near(got, 0) {
+		t.Errorf("the point at the peak = %v", got)
 	}
 }
 
-func TestMissesAwayFromThePeakCostTheOverallQuality(t *testing.T) {
+// A full combo is not penalized, and the first miss is a step down.
+func TestFullComboHasNoPenaltyAndTheFirstMissIsAStep(t *testing.T) {
+	fc := all(Great)
+	fc[0] = Ok // not perfect, but no miss
+	one := all(Great)
+	one[0] = Miss
+	in := input(fc)
+	d := DifficultStrainCount(in.Curves.Agility)
+	gotFC := find(t, Compute(in), "agility").Played
+	if want := 8 * (6*9 + 2.0) / 60; !near(gotFC, want) {
+		t.Fatalf("full combo: %v, want %v", gotFC, want)
+	}
+	gotMiss := find(t, Compute(input(one)), "agility").Played
+	want := 8 * MissPenalty(1, d) * (6 * 9.0 / 60)
+	if !near(gotMiss, want) || gotMiss > gotFC*0.93 {
+		t.Fatalf("one miss: %v, want %v (full combo %v)", gotMiss, want, gotFC)
+	}
+}
+
+func TestMissPenalty(t *testing.T) {
+	if MissPenalty(0, 50) != 1 {
+		t.Error("no misses, no penalty")
+	}
+	// 0.93 / (misses / (4 ln(strains)) + 1)
+	if got, want := MissPenalty(10, 20), 0.93/(10/(4*math.Log(20))+1); !near(got, want) {
+		t.Errorf("penalty %v, want %v", got, want)
+	}
+	if MissPenalty(1, 50) >= 0.93 {
+		t.Error("the first miss is at least 7%")
+	}
+	if !(MissPenalty(5, 50) < MissPenalty(1, 50)) {
+		t.Error("more misses, more penalty")
+	}
+	if !(MissPenalty(5, 200) > MissPenalty(5, 20)) {
+		t.Error("more difficult strains, a miss costs less")
+	}
+	if MissPenalty(3, 0) != 0 || MissPenalty(3, 1) != 0 {
+		t.Error("nothing to spread the misses over")
+	}
+}
+
+func TestDifficultStrainCount(t *testing.T) {
+	var flat, spike []skills.StrainPoint
+	for i := 0; i < 50; i++ {
+		flat = append(flat, skills.StrainPoint{Time: i * 400, Value: 10})
+		v := 1.0
+		if i == 25 {
+			v = 10
+		}
+		spike = append(spike, skills.StrainPoint{Time: i * 400, Value: v})
+	}
+	if got := DifficultStrainCount(flat); math.Abs(got-50*(1/(1+math.Exp(-6)))) > 1e-9 {
+		t.Errorf("flat = %v", got)
+	}
+	if got := DifficultStrainCount(spike); got < 1 || got > 3 {
+		t.Errorf("spike = %v, want about one", got)
+	}
+	if DifficultStrainCount(nil) != 0 {
+		t.Error("no curve, no strains")
+	}
+}
+
+func TestMissesAwayFromThePeakStillCount(t *testing.T) {
 	r := all(Great)
 	r[0], r[1] = Miss, Miss
-	a := find(t, Compute(input(r)), "agility")
-	// Nothing is lost at the peak, but 2 of 10 objects are: 0.8 of the play.
-	if !near(a.Played, 8*0.8) {
-		t.Fatalf("played %v", a.Played)
+	in := input(r)
+	a := find(t, Compute(in), "agility")
+	// lazer does not look where the misses are: 2 misses, 8 of 10 great.
+	want := 8 * MissPenalty(2, DifficultStrainCount(in.Curves.Agility)) * 0.8
+	if !near(a.Played, want) {
+		t.Fatalf("played %v, want %v", a.Played, want)
 	}
 }
 
@@ -146,8 +214,8 @@ func TestSpeedMovesTheObjects(t *testing.T) {
 	a := find(t, Compute(in), "agility")
 	// The objects are at 0, 500, ..., 4500 on the curves' timeline; the window
 	// of 2500 +- 2000 holds objects 1..9, three of them are misses.
-	if !near(a.Played, 8*6.0/9.0*0.7) { // 3 of 10 objects are lost
-		t.Fatalf("played %v", a.Played)
+	if got := a.Curve[0].Played; !near(got, 8*6.0/9.0) {
+		t.Fatalf("the point = %v", got)
 	}
 }
 
@@ -168,7 +236,7 @@ func TestStore(t *testing.T) {
 	}
 	// 10 s of the map: two windows of 5 s; the peak (8 at 5 s) and the last point
 	// (4 at 9 s, played at 2/3) are in the second.
-	if len(ag.Map) != 2 || !near(ag.Map[1], 8) || math.Abs(ag.Played[1]-4*2.0/3.0*0.5) > 0.01 {
+	if len(ag.Map) != 2 || !near(ag.Map[1], 8) || math.Abs(ag.Played[1]-4*2.0/3.0) > 0.01 {
 		t.Fatalf("%+v", ag)
 	}
 	if st.JSON() == "" {
@@ -176,12 +244,11 @@ func TestStore(t *testing.T) {
 	}
 }
 
-// A play that is good at the hard part but lost as a whole keeps only the
-// part of the skill that its overall quality is.
-func TestOverallQualityScalesTheSkill(t *testing.T) {
-	r := all(Ok) // every object is a 100: 0.5 around the peak and 0.5 of the play
+// A play is scaled by its accuracy, like in lazer.
+func TestAccuracyScalesTheSkill(t *testing.T) {
+	r := all(Ok) // all 100s: no misses, the accuracy is 2/6
 	a := find(t, Compute(input(r)), "agility")
-	if !near(a.Played, 8*0.5*0.5) {
+	if !near(a.Played, 8.0/3.0) {
 		t.Fatalf("played %v", a.Played)
 	}
 }
@@ -199,49 +266,8 @@ func TestGapInTheObjectsIsJudgedByTheNeighbours(t *testing.T) {
 		Results:     []Result{Miss, Ok, Miss, Miss},
 	}
 	a := find(t, Compute(in), "agility")
-	// overall: (0 + 0.5 + 0 + 0)/4; the neighbours: (0.5 + 0)/2
-	if want := 8 * 0.125 * 0.25; !near(a.Played, want) {
-		t.Fatalf("played %v, want %v", a.Played, want)
-	}
-}
-
-// The skill is judged by the 90th percentile of the quality at the plateau, not
-// by its luckiest point.
-func TestPlateauIsJudgedByThePercentile(t *testing.T) {
-	var points []skills.StrainPoint
-	var times []float64
-	var results []Result
-	// 10 windows of the plateau, far from each other; the play is a 100 in
-	// nine of them and a 300 in the last one.
-	for i := 0; i < 10; i++ {
-		points = append(points, skills.StrainPoint{Time: i * 10000, Value: 10})
-		times = append(times, float64(i*10000))
-		results = append(results, Ok)
-	}
-	results[9] = Great
-	got := find(t, Compute(Input{
-		Curves: &skills.Curves{Speed: 1, Agility: points}, ObjectTimes: times, Results: results,
-	}), "agility")
-	overall := (9*0.5 + 1) / 10
-	// sorted: nine 0.5*overall, then 1*overall; the 90th percentile is the 9th
-	// of 10 (nearest rank): still 0.5, the lucky 300 does not count.
-	if want := 10 * 0.5 * overall; !near(got.Played, want) {
-		t.Fatalf("played %v, want %v", got.Played, want)
-	}
-}
-
-func TestPercentile(t *testing.T) {
-	v := []float64{5, 1, 4, 2, 3, 9, 8, 7, 6, 10}
-	if got := percentile(v, 0.9); got != 9 {
-		t.Errorf("p90 = %v", got)
-	}
-	if got := percentile(v, 1); got != 10 {
-		t.Errorf("max = %v", got)
-	}
-	if got := percentile(nil, 0.9); got != 0 {
-		t.Errorf("empty = %v", got)
-	}
-	if v[0] != 5 {
-		t.Error("the values must stay as they were")
+	// the neighbours: (0.5 + 0)/2
+	if want := 8 * 0.25; !near(a.Curve[0].Played, want) {
+		t.Fatalf("the point = %v, want %v", a.Curve[0].Played, want)
 	}
 }

@@ -2,9 +2,14 @@
 // skills) with the judgements of a play (the .osg file of the game) into the
 // value of every skill the player actually showed: "PP, but by skill".
 //
-// The value of a point of a curve is the difficulty there times the quality of
-// the play around it (the mean of the objects within Window) times the quality
-// of the whole play, so a lost play does not keep the skill for its good parts.
+// The value of a point of a curve (what the graphs show) is the difficulty
+// there times the quality of the play around it (the mean of the objects within
+// Window): where the play dipped.
+//
+// The value of a skill is counted like the pp of lazer (osu.Game.Rulesets.Osu,
+// OsuPerformanceCalculator): the difficulty of the beatmap in the skill times
+// the penalty of the misses (MissPenalty) times the accuracy of the play. A full
+// combo is not penalized at all, and the first miss is already a step down.
 //
 // It is plain computation: no database, no files. The service reads the
 // beatmap, the curves and the .osg and calls Compute.
@@ -131,6 +136,26 @@ func Compute(in Input) []SkillScore {
 		}
 		overall = all / float64(len(quality))
 	}
+	// The counts of the play, for the penalty of the misses and the accuracy.
+	var misses, great, ok, meh float64
+	for _, r := range in.Results {
+		switch r {
+		case Miss:
+			misses++
+		case Meh:
+			meh++
+		case Ok:
+			ok++
+		case Great:
+			great++
+		}
+	}
+	// Objects without a result are misses, like everywhere here.
+	misses += float64(max(0, len(in.ObjectTimes)-len(in.Results)))
+	accuracy := 1.0
+	if total := float64(len(in.ObjectTimes)); total > 0 {
+		accuracy = (6*great + 2*ok + meh) / (6 * total)
+	}
 	// Prefix sums, to take the mean quality of a window in O(log n).
 	sum := make([]float64, len(quality)+1)
 	for i, q := range quality {
@@ -182,17 +207,13 @@ func Compute(in Input) []SkillScore {
 		}
 		ss := SkillScore{Skill: s.name, Curve: make([]Point, len(s.points))}
 		var prev, played float64
-		var peak float64
-		for _, p := range s.points {
-			peak = max(peak, p.Value)
-		}
-		var onPeak []float64 // the quality at the points that are close to the peak
 		for i, p := range s.points {
-			q := around(float64(p.Time)) * overall
+			q := around(float64(p.Time))
 			v := p.Value * q
 			if s.cumulative {
 				// The curve is a sum over the map: the play keeps the share of every
-				// increment that it played.
+				// increment that it played, and of the whole play.
+				q *= overall
 				played += (p.Value - prev) * q
 				prev = p.Value
 				v = played
@@ -202,36 +223,56 @@ func Compute(in Input) []SkillScore {
 				ss.Map, ss.Played = p.Value, v
 			} else {
 				ss.Map = max(ss.Map, p.Value)
-				if p.Value > 0 && p.Value >= PeakZone*peak {
-					onPeak = append(onPeak, q)
-				}
 			}
 		}
 		if !s.cumulative {
-			ss.Played = ss.Map * percentile(onPeak, PeakPercentile)
+			ss.Played = ss.Map * MissPenalty(misses, DifficultStrainCount(s.points)) * accuracy
 		}
 		out = append(out, ss)
 	}
 	return out
 }
 
-const (
-	// PeakZone is the part of the peak of a skill from which the points are the
-	// ones that the skill is judged by: where the map asks (almost) the most.
-	PeakZone = 0.9
-	// PeakPercentile is the percentile of the quality at those points that
-	// the player is credited with. Not the maximum, which is the luckiest
-	// window of a long hard part, and not the median, which is the typical one.
-	PeakPercentile = 0.9
-)
+// DifficultStrainSection is the width, in ms of the curves' timeline, of the
+// sections the curve is cut into to count its difficult strains (the section of
+// the strains of lazer).
+const DifficultStrainSection = 400
 
-// percentile is the value below which the share p of the values is (the
-// nearest rank). It is 0 for no values.
-func percentile(values []float64, p float64) float64 {
-	if len(values) == 0 {
+// DifficultStrainCount is the number of the sections of a skill that are hard
+// for it, like lazer's DifficultStrainCount: every section (the strongest point
+// in it) counts by how close it is to the strongest section, from 0 (far below)
+// to 1 (as strong), with a steep step around the middle. A skill that is hard
+// all over the map has many of them, one with a single spike has few.
+func DifficultStrainCount(points []skills.StrainPoint) float64 {
+	sections := map[int]float64{}
+	var top float64
+	for _, p := range points {
+		b := int(float64(p.Time) / DifficultStrainSection)
+		sections[b] = max(sections[b], p.Value)
+		top = max(top, p.Value)
+	}
+	if top <= 0 {
 		return 0
 	}
-	v := append([]float64(nil), values...)
-	sort.Float64s(v)
-	return v[max(0, int(math.Ceil(p*float64(len(v))))-1)]
+	var n float64
+	for _, v := range sections {
+		n += 1 / (1 + math.Exp(-(v/top*12 - 6)))
+	}
+	return n
+}
+
+// MissPenalty is the part of a skill that is left after the misses, lazer's
+// calculateMissPenalty: 0.93 / (misses / (4 ln(difficultStrains)) + 1). It
+// assumes that the misses are on the hardest parts of the map, and the more
+// difficult strains the map has, the less a miss costs. With no misses there is
+// no penalty, so the first miss is a step down (at least 7%).
+func MissPenalty(misses, difficultStrains float64) float64 {
+	if misses <= 0 {
+		return 1
+	}
+	l := 4 * math.Log(difficultStrains)
+	if l <= 0 || math.IsNaN(l) {
+		return 0 // nothing to spread the misses over
+	}
+	return 0.93 / (misses/l + 1)
 }
